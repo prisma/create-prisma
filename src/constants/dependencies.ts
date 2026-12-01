@@ -30,15 +30,15 @@ export const dependencyVersionMap = {
   effect: "4.1.4",
   mongodb: "^7.7.0",
   "mongodb-memory-server": "^11.3.0",
-  nitro: "^3.0.260903-beta",
+  nitro: "^3.0.261103-rc",
   pg: "^8.22.0",
   // Must match the @prisma/composer-cli version this prisma release depends on.
   // `bun run check:pins` verifies that against the Composer pins above.
-  prisma: "8.0.0-rc.35",
+  prisma: "8.0.0-rc.36",
   // Node 22 and 24, and Node 26 builds without Temporal, need it for Temporal-backed date fields.
   "temporal-polyfill": "^1.0.8",
   tsdown: "^0.23.1",
-  turbo: "2.11.10",
+  turbo: "2.11.13",
   tsx: "^4.23.15",
   typescript: "^6.0.3",
 } as const;

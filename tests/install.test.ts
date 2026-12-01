@@ -861,9 +861,6 @@ describe("generated templates", () => {
                         ? `  effect: "${dependencyVersionMap.effect}"`
                         : `  "${name}": "${dependencyVersionMap.effect}"`,
                     ),
-                    ...(provider === "mongo"
-                      ? ["peerDependencyRules:", "  allowedVersions:", '    "alchemy>mongodb": "7"']
-                      : []),
                     "",
                   ].join("\n"),
                 );
@@ -877,9 +874,6 @@ describe("generated templates", () => {
                   ...effectPins,
                   ...(packageManager === "npm"
                     ? { "@vitejs/devtools": dependencyVersionMap["@vitejs/devtools"] }
-                    : {}),
-                  ...(provider === "mongo" && packageManager === "npm"
-                    ? { alchemy: { mongodb: dependencyVersionMap.mongodb } }
                     : {}),
                 });
               }
