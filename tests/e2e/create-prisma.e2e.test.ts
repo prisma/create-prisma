@@ -769,7 +769,7 @@ describe("create-prisma e2e", () => {
       const packageJson = JSON.parse(
         await readFile(path.join(projectDir, "package.json"), "utf8"),
       ) as Record<string, any>;
-      expect(packageJson.overrides.alchemy).toEqual({ mongodb: dependencyVersionMap.mongodb });
+      expect(packageJson.overrides?.alchemy).toBeUndefined();
       const installedDriver = JSON.parse(
         await readFile(path.join(projectDir, "node_modules/mongodb/package.json"), "utf8"),
       ) as { version: string };
