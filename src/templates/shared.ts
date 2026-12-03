@@ -5,13 +5,22 @@ import { fileURLToPath } from "node:url";
 
 import { applicationRuntime } from "../runtime";
 import type { PackageManager } from "../types";
-import { getRuntimeScriptCommand, getRunScriptCommand } from "../utils/package-manager";
+import {
+  getLocalPackageBinaryCommand,
+  getRuntimeScriptCommand,
+  getRunScriptCommand,
+} from "../utils/package-manager";
 
 Handlebars.registerHelper("eq", (left: unknown, right: unknown) => left === right);
 Handlebars.registerHelper(
   "runScriptCommand",
   (packageManager: PackageManager | undefined, scriptName: string) =>
     packageManager ? getRunScriptCommand(packageManager, scriptName) : "",
+);
+Handlebars.registerHelper(
+  "prismaCommand",
+  (packageManager: PackageManager | undefined, args: string) =>
+    packageManager ? getLocalPackageBinaryCommand(packageManager, "prisma", args.split(" ")) : "",
 );
 Handlebars.registerHelper(
   "runtimeScript",

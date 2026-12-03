@@ -1,11 +1,26 @@
 {{#if (eq packageManager "deno")}}
 import "dotenv/config";
 import { definePrismaConfig } from "prisma/config";
-import { defineConfig as ormConfig } from "@prisma/orm-{{#if (eq provider "postgres")}}postgres{{else}}mongo{{/if}}/config";
+{{#if (eq provider "postgres")}}
+import { defineConfig as ormConfig{{#unless (eq authoring "typescript")}}, postgres17, postgresDriver{{/unless}} } from "@prisma/orm-postgres/config";
+{{else}}
+import { defineConfig as ormConfig } from "@prisma/orm-mongo/config";
+{{/if}}
 
 export default definePrismaConfig({
   orm: ormConfig({
+{{#if (eq provider "postgres")}}
+{{#if (eq authoring "typescript")}}
+    contract: "./{{#if (eq template "turborepo")}}packages/database/src{{else}}src/prisma{{/if}}/contract.ts",
+{{else}}
+    contract: {
+      path: "./{{#if (eq template "turborepo")}}packages/database/src{{else}}src/prisma{{/if}}/contract.prisma",
+      requiredCapabilities: [...postgres17, ...postgresDriver],
+    },
+{{/if}}
+{{else}}
     contract: "./{{#if (eq template "turborepo")}}packages/database/src{{else}}src/prisma{{/if}}/contract{{#if (eq authoring "typescript")}}.ts{{else}}.prisma{{/if}}",
+{{/if}}
 {{#if (eq authoring "typescript")}}
     output: "./{{#if (eq template "turborepo")}}packages/database/src{{else}}src/prisma{{/if}}/generated",
 {{/if}}
@@ -16,7 +31,11 @@ export default definePrismaConfig({
 });
 {{else}}
 import { definePrismaConfig } from "prisma/config";
-import { defineConfig as ormConfig } from "@prisma/orm-{{#if (eq provider "postgres")}}postgres{{else}}mongo{{/if}}/config";
+{{#if (eq provider "postgres")}}
+import { defineConfig as ormConfig{{#unless (eq authoring "typescript")}}, postgres17, postgresDriver{{/unless}} } from "@prisma/orm-postgres/config";
+{{else}}
+import { defineConfig as ormConfig } from "@prisma/orm-mongo/config";
+{{/if}}
 import { defineConfig as composer } from "@prisma/composer/config";
 import { nodeBuild } from "@prisma/composer/node/control";
 {{#if (eq template "next")}}
@@ -29,7 +48,18 @@ export default definePrismaConfig({
     agents: [{{#each skillAgents}}"{{this}}"{{#unless @last}}, {{/unless}}{{/each}}],
   },
   orm: ormConfig({
+{{#if (eq provider "postgres")}}
+{{#if (eq authoring "typescript")}}
+    contract: "./{{#if (eq template "turborepo")}}packages/database/src{{else}}src/prisma{{/if}}/contract.ts",
+{{else}}
+    contract: {
+      path: "./{{#if (eq template "turborepo")}}packages/database/src{{else}}src/prisma{{/if}}/contract.prisma",
+      requiredCapabilities: [...postgres17, ...postgresDriver],
+    },
+{{/if}}
+{{else}}
     contract: "./{{#if (eq template "turborepo")}}packages/database/src{{else}}src/prisma{{/if}}/contract{{#if (eq authoring "typescript")}}.ts{{else}}.prisma{{/if}}",
+{{/if}}
 {{#if (eq authoring "typescript")}}
     output: "./{{#if (eq template "turborepo")}}packages/database/src{{else}}src/prisma{{/if}}/generated",
 {{/if}}

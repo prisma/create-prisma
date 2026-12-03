@@ -1,10 +1,11 @@
 import type { CreateTemplate, PackageManager } from "../types";
+import { ormPlatformPackages } from "./db-packages";
 
 export const dependencyVersionMap = {
   "@astrojs/node": "^11.1.9",
   "@elysia/node": "^1.4.6",
-  "@prisma/composer": "0.40.0",
-  "@prisma/composer-prisma-cloud": "0.40.0",
+  "@prisma/composer": "0.41.2",
+  "@prisma/composer-prisma-cloud": "0.41.2",
   // Yarn apps list it as a dev dependency, because Yarn does not install peer
   // dependencies. Must match the version the prisma CLI depends on;
   // `bun run check:pins` verifies that.
@@ -14,12 +15,18 @@ export const dependencyVersionMap = {
   // version the prisma CLI depends on, so the CLI and the engine share one copy;
   // `bun run check:pins` verifies that.
   "@prisma/management-api-sdk": "1.101.0",
-  "@prisma/orm-mongo": "8.0.0-rc.25",
+  "@prisma/orm-family-mongo": "8.0.0-rc.28",
+  "@prisma/orm-family-sql": "8.0.0-rc.28",
+  "@prisma/orm-framework": "8.0.0-rc.28",
+  "@prisma/orm-mongo": "8.0.0-rc.28",
   // Must match both @prisma/composer-prisma-cloud's exact peerDependency (or npm
   // install fails with ERESOLVE) and the @prisma/orm-toolchain the prisma CLI
   // bundles (or `prisma contract emit` rejects the ORM packages).
   // `bun run check:pins` verifies both.
-  "@prisma/orm-postgres": "8.0.0-rc.25",
+  "@prisma/orm-postgres": "8.0.0-rc.28",
+  "@prisma/orm-target-mongo": "8.0.0-rc.28",
+  "@prisma/orm-target-postgres": "8.0.0-rc.28",
+  "@prisma/orm-toolchain": "8.0.0-rc.28",
   "@sveltejs/adapter-node": "^6.0.0",
   "@types/node": "^26.6.5",
   "@types/pg": "^8.20.0",
@@ -34,7 +41,7 @@ export const dependencyVersionMap = {
   pg: "^8.22.0",
   // Must match the @prisma/composer-cli version this prisma release depends on.
   // `bun run check:pins` verifies that against the Composer pins above.
-  prisma: "8.0.0-rc.36",
+  prisma: "8.0.0-rc.39",
   // Node 22 and 24, and Node 26 builds without Temporal, need it for Temporal-backed date fields.
   "temporal-polyfill": "^1.0.8",
   tsdown: "^0.23.1",
@@ -63,22 +70,42 @@ export type AvailableDependency = keyof typeof dependencyVersionMap;
 
 // Yarn does not install peer dependencies, so a Yarn app lists the required peers
 // of each key here in every package.json that lists the key. The keys are the
-// Prisma packages create-prisma writes and alchemy; an empty list means the package
-// has no required peer. `bun run check:pins` verifies each list and its versions against npm, for
-// these keys only. The peers of other packages an app lists, such as pg, mongodb and
-// the framework packages, are not checked.
+// Prisma packages create-prisma writes, the ORM's platform packages among them, and
+// alchemy; an empty list means the package has no required peer. `bun run check:pins`
+// verifies each list and its versions against npm, for these keys only. The peers of
+// other packages an app lists, such as pg, mongodb and the framework packages, are not
+// checked.
 export const yarnPeerDependencies = {
   "@prisma/cli-engine": ["@prisma/management-api-sdk"],
   "@prisma/composer": [],
   "@prisma/composer-prisma-cloud": ["@prisma/orm-postgres", "@types/pg", "pg"],
   "@prisma/dev": [],
   "@prisma/management-api-sdk": [],
-  "@prisma/orm-mongo": ["mongodb", "temporal-polyfill"],
-  "@prisma/orm-postgres": ["@types/pg", "pg", "temporal-polyfill"],
+  "@prisma/orm-family-mongo": ["@prisma/orm-framework", "@prisma/orm-toolchain"],
+  "@prisma/orm-family-sql": ["@prisma/orm-framework", "@prisma/orm-toolchain"],
+  "@prisma/orm-framework": [],
+  "@prisma/orm-mongo": [...ormPlatformPackages.mongo, "mongodb", "temporal-polyfill"],
+  "@prisma/orm-postgres": [...ormPlatformPackages.postgres, "@types/pg", "pg", "temporal-polyfill"],
+  "@prisma/orm-target-mongo": [
+    "@prisma/orm-family-mongo",
+    "@prisma/orm-framework",
+    "@prisma/orm-toolchain",
+    "mongodb",
+    "temporal-polyfill",
+  ],
+  "@prisma/orm-target-postgres": [
+    "@prisma/orm-family-sql",
+    "@prisma/orm-framework",
+    "@prisma/orm-toolchain",
+    "@types/pg",
+    "pg",
+    "temporal-polyfill",
+  ],
+  "@prisma/orm-toolchain": ["@prisma/cli-engine", "@prisma/orm-framework"],
   alchemy: ["effect"],
   // Also the peers of @prisma/orm-toolchain, which prisma.config.ts loads when the
   // prisma CLI runs it.
-  prisma: ["@prisma/cli-engine"],
+  prisma: ["@prisma/cli-engine", "@prisma/orm-framework"],
 } as const satisfies Partial<Record<AvailableDependency, readonly AvailableDependency[]>>;
 
 type DependencySections = { dependencies: string[]; devDependencies: string[] };

@@ -9,7 +9,7 @@ import {
   getMissingYarnPeerDependencies,
   PRISMA_DENO_CLI_PACKAGE,
 } from "../constants/dependencies";
-import { getDbPackages } from "../constants/db-packages";
+import { getDbPackages, getOrmPlatformPackages } from "../constants/db-packages";
 import { applicationRuntime } from "../runtime";
 import type { AuthoringStyle, CreateTemplate, DatabaseProvider, PackageManager } from "../types";
 import { getInstallArgs, getRunScriptCommand } from "../utils/package-manager";
@@ -165,25 +165,36 @@ export const writePrismaDependenciesEffect = Effect.fn("Dependencies.writePrisma
   projectDir = process.cwd(),
   options: { skillsSync?: boolean; template?: CreateTemplate } = {},
 ) {
-  const databaseDependencies = [getDbPackages(provider)];
+  const ormPackages =
+    packageManager === "deno"
+      ? [getDbPackages(provider)]
+      : [getDbPackages(provider), ...getOrmPlatformPackages(provider)];
+  const databaseDependencies = [...ormPackages];
+  const databaseDevDependencies: string[] = [];
   const devDependencies = ["@types/node", "prisma"];
   if (packageManager !== "deno") databaseDependencies.push("temporal-polyfill");
-  if (provider === "postgres" && packageManager !== "deno") devDependencies.push("@prisma/dev");
+  if (provider === "postgres" && packageManager !== "deno") {
+    databaseDependencies.push("pg");
+    databaseDevDependencies.push("@types/pg");
+    devDependencies.push("@prisma/dev");
+  }
   if (provider === "mongo") databaseDependencies.push("arktype", "mongodb");
   const dependencies =
     options.template === "turborepo"
-      ? [getDbPackages(provider), ...(provider === "mongo" ? ["arktype"] : [])]
+      ? [...ormPackages, ...(provider === "mongo" ? ["arktype"] : [])]
       : [...databaseDependencies];
   if (packageManager === "deno") dependencies.push("dotenv");
+  const turborepo = options.template === "turborepo";
   yield* addPackageDependencyEffect({
     dependencies,
-    devDependencies,
+    devDependencies: turborepo ? devDependencies : [...devDependencies, ...databaseDevDependencies],
     scripts: getPrismaScriptMap(packageManager, options.skillsSync ?? true),
     projectDir,
   });
-  if (options.template === "turborepo") {
+  if (turborepo) {
     yield* addPackageDependencyEffect({
       dependencies: databaseDependencies,
+      devDependencies: databaseDevDependencies,
       projectDir: path.join(projectDir, "packages/database"),
     });
   }
