@@ -21,8 +21,9 @@ import {
   writeYarnPeerDependenciesEffect,
 } from "./install";
 import {
+  createBaselineMigration,
+  hasComposerModule,
   initializeAgentSkills,
-  planBaselineMigration,
   runPrismaCli,
   runPrismaInit,
 } from "./prisma-setup/commands";
@@ -127,7 +128,7 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
         });
         yield* ensureComposerTypeScriptOptions(projectDir);
         if (context.databaseProvider === "mongo") yield* ensureMongoEnvironment(projectDir);
-        if (context.packageManager !== "deno") {
+        if (hasComposerModule(context)) {
           yield* ensureGitignoreEntry(projectDir, "/.alchemy");
           yield* ensureGitignoreEntry(projectDir, "/.prisma-composer");
         }
@@ -155,7 +156,7 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
     if (context.databaseProvider === "postgres") {
       yield* Effect.sync(() => progress?.message("Authoring the baseline migration..."));
       yield* atCreateStage(
-        planBaselineMigration(context, projectDir),
+        createBaselineMigration(context, projectDir),
         "plan_migration",
         "migration_plan_failed",
       );

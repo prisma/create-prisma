@@ -1,5 +1,5 @@
 import { log } from "@clack/prompts";
-import { Effect, FileSystem } from "effect";
+import { Effect, FileSystem, Schema } from "effect";
 import path from "node:path";
 
 import { getCreatePrismaSourceDir } from "../../templates/render-create-template";
@@ -11,9 +11,15 @@ import type {
 } from "../../types";
 import { PRISMA_PLATFORM_CLI_PACKAGE } from "../../constants/dependencies";
 import { CreateCancellationError } from "../../create-outcome";
+import { CommandExecutionError } from "../../services/command-runner";
 import { getLocalPackageBinaryArgs } from "../../utils/package-manager";
 import { redactSecrets } from "../../utils/errors";
-import { isPrismaCliCancellation, runPrismaJsonCommandEffect } from "../prisma-cli";
+import {
+  decodePrismaCommandResult,
+  isPrismaCliCancellation,
+  PrismaCliCommandError,
+  runPrismaJsonCommandEffect,
+} from "../prisma-cli";
 import type { PrismaSetupContext } from "./types";
 import type { ExistingAppContext } from "../../commands/create-context";
 
@@ -113,21 +119,65 @@ export const initializeAgentSkills = Effect.fn("PrismaSetup.initializeSkills")(f
   ]);
 });
 
-// A Composer deploy migrates the database to the ref named after its environment
-// (see module.ts), so production needs a ref before the first deploy.
-export const planBaselineMigration = Effect.fn("PrismaSetup.planBaseline")(function* (
+const MigrationPlanResultSchema = Schema.Struct({
+  to: Schema.optionalKey(Schema.String),
+  dir: Schema.optionalKey(Schema.String),
+  baselineDir: Schema.optionalKey(Schema.String),
+});
+type MigrationPlanResult = typeof MigrationPlanResultSchema.Type;
+
+export const hasComposerModule = (context: Pick<PrismaSetupContext, "packageManager">) =>
+  context.packageManager !== "deno";
+
+const withProductionRefAdvice = (
+  error: PrismaCliCommandError | CommandExecutionError,
+  migrationDir: string,
+) =>
+  new PrismaCliCommandError({
+    message: `${error.message}\nThe baseline migration was written to ${migrationDir}, but the production ref was not set. Run \`prisma migration ref set production ${migrationDir}\` before deploying.`,
+    ...(error instanceof PrismaCliCommandError
+      ? {
+          ...(error.command === undefined ? {} : { command: error.command }),
+          ...(error.code === undefined ? {} : { code: error.code }),
+          ...(error.causeCode === undefined ? {} : { causeCode: error.causeCode }),
+        }
+      : {}),
+    ...(error.stderr === undefined ? {} : { stderr: error.stderr }),
+    ...(error.exitCode === undefined ? {} : { exitCode: error.exitCode }),
+    ...(error.childProcessFailure === undefined
+      ? {}
+      : { childProcessFailure: error.childProcessFailure }),
+  });
+
+// module.ts migrates production to the `production` ref, so the scaffold creates it
+// before the first deploy.
+const setProductionMigrationRef = Effect.fn("PrismaSetup.setProductionRef")(function* (
+  context: PrismaSetupContext,
+  projectDir: string,
+  plan: MigrationPlanResult,
+) {
+  const migrationDir = plan.dir ?? plan.baselineDir ?? "the new directory under migrations/app";
+  if (plan.to === undefined) {
+    return yield* withProductionRefAdvice(
+      new PrismaCliCommandError({
+        message:
+          "prisma migration plan did not report the contract the baseline migration ends at.",
+      }),
+      migrationDir,
+    );
+  }
+  yield* runPrismaCli(context, projectDir, ["migration", "ref", "set", "production", plan.to]).pipe(
+    Effect.mapError((error) => withProductionRefAdvice(error, migrationDir)),
+  );
+});
+
+export const createBaselineMigration = Effect.fn("PrismaSetup.createBaseline")(function* (
   context: PrismaSetupContext,
   projectDir: string,
 ) {
-  const plan = yield* runPrismaCli(context, projectDir, ["migration", "plan", "--name", "init"]);
-  if (context.packageManager === "deno") return;
-  const contractHash = (plan as { to?: unknown } | undefined)?.to;
-  if (typeof contractHash !== "string") {
-    return yield* Effect.fail(
-      new Error(
-        "prisma migration plan did not report the contract the baseline migration ends at.",
-      ),
-    );
-  }
-  yield* runPrismaCli(context, projectDir, ["migration", "ref", "set", "production", contractHash]);
+  const plan = yield* decodePrismaCommandResult(
+    MigrationPlanResultSchema,
+    yield* runPrismaCli(context, projectDir, ["migration", "plan", "--name", "init"]),
+  );
+  if (hasComposerModule(context)) yield* setProductionMigrationRef(context, projectDir, plan);
 });

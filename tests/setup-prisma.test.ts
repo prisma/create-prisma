@@ -12,7 +12,11 @@ import {
   CommandRunner,
   type CommandSpec,
 } from "../src/services/command-runner";
-import { initializeAgentSkills, runPrismaInit } from "../src/tasks/prisma-setup/commands";
+import {
+  createBaselineMigration,
+  initializeAgentSkills,
+  runPrismaInit,
+} from "../src/tasks/prisma-setup/commands";
 import { runPrismaJsonCommandEffect } from "../src/tasks/prisma-cli";
 import { collectPrismaSetupContext } from "../src/tasks/setup-prisma";
 
@@ -414,6 +418,94 @@ describe("Prisma setup commands", () => {
         prismaCliErrorCode: code,
       });
     });
+  });
+});
+
+describe("createBaselineMigration", () => {
+  const contractHash = "a".repeat(64);
+  const migrationDir = "migrations/app/20261203000000_init";
+  const envelope = (result: unknown, ok = true) =>
+    JSON.stringify({ kind: "result", envelope: { ok, result } });
+
+  const runWith = async (
+    packageManager: "npm" | "deno",
+    respond: (args: readonly string[]) => { exitCode: number; stdout: string },
+  ) =>
+    withTempProject(async (projectDir) => {
+      const context = await collectPrismaSetupContext(
+        { yes: true, deploy: false, provider: "postgres", packageManager },
+        { projectDir, template: "minimal" },
+      );
+      const commands: CommandSpec[] = [];
+      const run = (spec: CommandSpec) => {
+        commands.push(spec);
+        return Effect.succeed({ ...respond(spec.args), stderr: "" });
+      };
+      const outcome = await applicationRuntime.runPromise(
+        createBaselineMigration(context, projectDir).pipe(
+          Effect.provideService(CommandRunner, {
+            run,
+            runChecked: () => Effect.die("Expected structured Prisma execution"),
+          }),
+          Effect.exit,
+        ),
+      );
+      return { commands, outcome };
+    });
+
+  const planResponse = (result: unknown) => (args: readonly string[]) =>
+    args.includes("plan")
+      ? { exitCode: 0, stdout: envelope(result) }
+      : { exitCode: 0, stdout: envelope({}) };
+
+  test("points the production ref at the contract the baseline migration ends at", async () => {
+    const { commands, outcome } = await runWith(
+      "npm",
+      planResponse({ to: contractHash, dir: migrationDir }),
+    );
+    expect(outcome._tag).toBe("Success");
+    expect(commands).toHaveLength(2);
+    expect(commands[0]?.args).toEqual(
+      expect.arrayContaining(["migration", "plan", "--name", "init"]),
+    );
+    expect(commands[1]?.args).toEqual(
+      expect.arrayContaining(["migration", "ref", "set", "production", contractHash]),
+    );
+  });
+
+  test("sets no ref for a Deno app, which has no Composer module", async () => {
+    const { commands, outcome } = await runWith("deno", planResponse({ dir: migrationDir }));
+    expect(outcome._tag).toBe("Success");
+    expect(commands).toHaveLength(1);
+    expect(commands[0]?.args).toEqual(expect.arrayContaining(["migration", "plan"]));
+  });
+
+  test("fails with the command to finish when the plan reports no contract", async () => {
+    const { commands, outcome } = await runWith("npm", planResponse({ dir: migrationDir }));
+    expect(commands).toHaveLength(1);
+    expect(outcome._tag).toBe("Failure");
+    expect(JSON.stringify(outcome)).toContain(
+      `prisma migration ref set production ${migrationDir}`,
+    );
+  });
+
+  test("fails with the command to finish when setting the ref fails", async () => {
+    const { outcome } = await runWith("npm", (args) =>
+      args.includes("plan")
+        ? { exitCode: 0, stdout: envelope({ to: contractHash, baselineDir: migrationDir }) }
+        : {
+            exitCode: 1,
+            stdout: JSON.stringify({
+              ok: false,
+              error: { code: "MIGRATION.UNKNOWN_CONTRACT", summary: "Unknown contract" },
+            }),
+          },
+    );
+    expect(outcome._tag).toBe("Failure");
+    const failure = JSON.stringify(outcome);
+    expect(failure).toContain("Unknown contract");
+    expect(failure).toContain("MIGRATION.UNKNOWN_CONTRACT");
+    expect(failure).toContain(`prisma migration ref set production ${migrationDir}`);
   });
 });
 

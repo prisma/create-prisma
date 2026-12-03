@@ -531,6 +531,9 @@ describe("create-prisma e2e", () => {
       // The scaffold commits the baseline migration — replay-only deploys
       // need an authored path from empty to the contract.
       expect(await pathExists(path.join(projectDir, "migrations/app"))).toBe(true);
+      expect(await pathExists(path.join(projectDir, "migrations/app/refs/production.json"))).toBe(
+        true,
+      );
       expect(
         await pathExists(
           path.join(projectDir, ".agents/skills/prisma-composer-core-concepts/SKILL.md"),
@@ -675,6 +678,9 @@ describe("create-prisma e2e", () => {
       ).toBe(true);
       expect(await pathExists(path.join(projectDir, "prisma.config.ts"))).toBe(true);
       expect(await pathExists(path.join(projectDir, "migrations/app"))).toBe(true);
+      expect(await pathExists(path.join(projectDir, "migrations/app/refs/production.json"))).toBe(
+        true,
+      );
       expect(
         await pathExists(
           path.join(projectDir, ".agents/skills/prisma-composer-core-concepts/SKILL.md"),
