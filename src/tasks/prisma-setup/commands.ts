@@ -60,7 +60,7 @@ export const runPrismaCli = Effect.fn("PrismaSetup.runCli")(function* (
       log.step([invocation.command, ...invocation.args].join(" "), { output: context.output });
     }
   });
-  yield* runPrismaJsonCommandEffect({
+  return yield* runPrismaJsonCommandEffect({
     packageManager: context.packageManager,
     projectDir,
     args,
@@ -111,4 +111,23 @@ export const initializeAgentSkills = Effect.fn("PrismaSetup.initializeSkills")(f
     "--yes",
     `--skills=${context.skillAgents.join(",")}`,
   ]);
+});
+
+// A Composer deploy migrates the database to the ref named after its environment
+// (see module.ts), so production needs a ref before the first deploy.
+export const planBaselineMigration = Effect.fn("PrismaSetup.planBaseline")(function* (
+  context: PrismaSetupContext,
+  projectDir: string,
+) {
+  const plan = yield* runPrismaCli(context, projectDir, ["migration", "plan", "--name", "init"]);
+  if (context.packageManager === "deno") return;
+  const contractHash = (plan as { to?: unknown } | undefined)?.to;
+  if (typeof contractHash !== "string") {
+    return yield* Effect.fail(
+      new Error(
+        "prisma migration plan did not report the contract the baseline migration ends at.",
+      ),
+    );
+  }
+  yield* runPrismaCli(context, projectDir, ["migration", "ref", "set", "production", contractHash]);
 });

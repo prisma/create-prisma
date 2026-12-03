@@ -20,7 +20,12 @@ import {
   writePrismaDependenciesEffect,
   writeYarnPeerDependenciesEffect,
 } from "./install";
-import { initializeAgentSkills, runPrismaCli, runPrismaInit } from "./prisma-setup/commands";
+import {
+  initializeAgentSkills,
+  planBaselineMigration,
+  runPrismaCli,
+  runPrismaInit,
+} from "./prisma-setup/commands";
 import { collectPrismaSetupContextEffect } from "./prisma-setup/context";
 import {
   ensureComposerTypeScriptOptions,
@@ -150,7 +155,7 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
     if (context.databaseProvider === "postgres") {
       yield* Effect.sync(() => progress?.message("Authoring the baseline migration..."));
       yield* atCreateStage(
-        runPrismaCli(context, projectDir, ["migration", "plan", "--name", "init"]),
+        planBaselineMigration(context, projectDir),
         "plan_migration",
         "migration_plan_failed",
       );

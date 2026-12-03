@@ -24,6 +24,12 @@ const pins: Pins = {
   "@prisma/composer-prisma-cloud": "0.40.0",
   "@prisma/orm-postgres": "8.0.0-rc.25",
   "@prisma/orm-mongo": "8.0.0-rc.25",
+  "@prisma/orm-framework": "8.0.0-rc.25",
+  "@prisma/orm-family-sql": "8.0.0-rc.25",
+  "@prisma/orm-family-mongo": "8.0.0-rc.25",
+  "@prisma/orm-target-postgres": "8.0.0-rc.25",
+  "@prisma/orm-target-mongo": "8.0.0-rc.25",
+  "@prisma/orm-toolchain": "8.0.0-rc.25",
   alchemy: "2.0.0-beta.87",
   effect: "4.1.4",
 };
@@ -56,6 +62,12 @@ function registry(overrides: {
 describe("findPinProblem", () => {
   test("accepts pins that match the registry", () => {
     expect(findPinProblem(pins, registry({}))).toBeUndefined();
+  });
+
+  test("rejects an ORM platform package pinned apart from the ORM", () => {
+    expect(
+      findPinProblem({ ...pins, "@prisma/orm-target-postgres": "8.0.0-rc.24" }, registry({})),
+    ).toContain("@prisma/orm-target-postgres is pinned to 8.0.0-rc.24");
   });
 
   test("rejects a prisma CLI that bundles another ORM toolchain", () => {
@@ -314,9 +326,27 @@ const npmPeersToday: Record<string, Record<string, string>> = {
     "@types/pg": "^8.20.0",
     "@prisma/orm-postgres": ormVersion,
   },
-  "@prisma/orm-mongo": { mongodb: "^7.0.0", "temporal-polyfill": "^1.0.8" },
-  "@prisma/orm-postgres": { pg: "^8.22.0", "@types/pg": "^8.20.0", "temporal-polyfill": "^1.0.8" },
-  "@prisma/orm-toolchain": { "@prisma/cli-engine": "0.10.4" },
+  "@prisma/orm-mongo": {
+    mongodb: "^7.0.0",
+    "temporal-polyfill": "^1.0.8",
+    "@prisma/orm-framework": ormVersion,
+    "@prisma/orm-toolchain": ormVersion,
+    "@prisma/orm-family-mongo": ormVersion,
+    "@prisma/orm-target-mongo": ormVersion,
+  },
+  "@prisma/orm-postgres": {
+    pg: "^8.22.0",
+    "@types/pg": "^8.20.0",
+    "temporal-polyfill": "^1.0.8",
+    "@prisma/orm-framework": ormVersion,
+    "@prisma/orm-toolchain": ormVersion,
+    "@prisma/orm-family-sql": ormVersion,
+    "@prisma/orm-target-postgres": ormVersion,
+  },
+  "@prisma/orm-toolchain": {
+    "@prisma/cli-engine": "0.10.4",
+    "@prisma/orm-framework": ormVersion,
+  },
   alchemy: { effect: "^4.1.4" },
 };
 

@@ -168,7 +168,11 @@ describe("writePrismaDependencies", () => {
         dependencies: pinned([
           "@prisma/composer",
           "@prisma/composer-prisma-cloud",
+          "@prisma/orm-family-sql",
+          "@prisma/orm-framework",
           "@prisma/orm-postgres",
+          "@prisma/orm-target-postgres",
+          "@prisma/orm-toolchain",
           "alchemy",
           "effect",
           "pg",
@@ -190,8 +194,14 @@ describe("writePrismaDependencies", () => {
         dependencies: pinned([
           "@prisma/composer",
           "@prisma/composer-prisma-cloud",
+          "@prisma/orm-family-mongo",
+          "@prisma/orm-family-sql",
+          "@prisma/orm-framework",
           "@prisma/orm-mongo",
           "@prisma/orm-postgres",
+          "@prisma/orm-target-mongo",
+          "@prisma/orm-target-postgres",
+          "@prisma/orm-toolchain",
           "alchemy",
           "arktype",
           "effect",
@@ -235,7 +245,7 @@ describe("writePrismaDependencies", () => {
           await writeYarnPeerDependencies(options);
 
           expect(await readPackageJson(projectDir)).toEqual(before);
-          expect(before.dependencies?.pg).toBeUndefined();
+          if (provider === "mongo") expect(before.dependencies?.pg).toBeUndefined();
           expect(before.devDependencies?.["@prisma/cli-engine"]).toBeUndefined();
         });
       }
@@ -249,7 +259,11 @@ describe("writePrismaDependencies", () => {
           dependencies: pinned([
             "@prisma/composer",
             "@prisma/composer-prisma-cloud",
+            "@prisma/orm-family-sql",
+            "@prisma/orm-framework",
             "@prisma/orm-postgres",
+            "@prisma/orm-target-postgres",
+            "@prisma/orm-toolchain",
             "alchemy",
             "effect",
             "pg",
@@ -267,7 +281,15 @@ describe("writePrismaDependencies", () => {
           ]),
         },
         database: {
-          dependencies: pinned(["@prisma/orm-postgres", "pg", "temporal-polyfill"]),
+          dependencies: pinned([
+            "@prisma/orm-family-sql",
+            "@prisma/orm-framework",
+            "@prisma/orm-postgres",
+            "@prisma/orm-target-postgres",
+            "@prisma/orm-toolchain",
+            "pg",
+            "temporal-polyfill",
+          ]),
           devDependencies: pinned(["@types/pg", "typescript"]),
         },
       },
@@ -276,8 +298,14 @@ describe("writePrismaDependencies", () => {
           dependencies: pinned([
             "@prisma/composer",
             "@prisma/composer-prisma-cloud",
+            "@prisma/orm-family-mongo",
+            "@prisma/orm-family-sql",
+            "@prisma/orm-framework",
             "@prisma/orm-mongo",
             "@prisma/orm-postgres",
+            "@prisma/orm-target-mongo",
+            "@prisma/orm-target-postgres",
+            "@prisma/orm-toolchain",
             "alchemy",
             "arktype",
             "effect",
@@ -296,7 +324,16 @@ describe("writePrismaDependencies", () => {
           ]),
         },
         database: {
-          dependencies: pinned(["@prisma/orm-mongo", "arktype", "mongodb", "temporal-polyfill"]),
+          dependencies: pinned([
+            "@prisma/orm-family-mongo",
+            "@prisma/orm-framework",
+            "@prisma/orm-mongo",
+            "@prisma/orm-target-mongo",
+            "@prisma/orm-toolchain",
+            "arktype",
+            "mongodb",
+            "temporal-polyfill",
+          ]),
           devDependencies: pinned(["typescript"]),
         },
       },
@@ -620,7 +657,32 @@ describe("generated templates", () => {
                   polyfillImport,
                 );
               }
-              expect(moduleSource).toContain('import { appRoot } from "@prisma/composer";');
+              if (provider === "postgres") {
+                expect(moduleSource).toContain(
+                  'import { appRoot, resolve } from "@prisma/composer";',
+                );
+                expect(moduleSource).toContain(
+                  'name === "production" ? "production" : "@contract"',
+                );
+                if (authoring === "psl") {
+                  expect(prismaConfig).toContain(
+                    "requiredCapabilities: [...postgres17, ...postgresDriver]",
+                  );
+                } else {
+                  expect(prismaConfig).not.toContain("requiredCapabilities");
+                }
+                for (const name of [
+                  "@prisma/orm-framework",
+                  "@prisma/orm-family-sql",
+                  "@prisma/orm-target-postgres",
+                  "@prisma/orm-toolchain",
+                  "pg",
+                ] as const) {
+                  expect(dbPackageJson.dependencies?.[name]).toBe(dependencyVersionMap[name]);
+                }
+              } else {
+                expect(moduleSource).toContain('import { appRoot } from "@prisma/composer";');
+              }
               expect(moduleSource).toContain('export default appRoot("matrix-app",');
               expect(packageJson.scripts?.deploy).toBeDefined();
               expect(packageJson.dependencies).toHaveProperty("@prisma/composer");
@@ -686,11 +748,9 @@ describe("generated templates", () => {
                 expect(database.dependencies?.["@prisma/orm-postgres"]).toBe(
                   version("@prisma/orm-postgres", provider === "postgres"),
                 );
-                expect(database.dependencies?.pg).toBe(
-                  version("pg", provider === "postgres" && yarn),
-                );
+                expect(database.dependencies?.pg).toBe(version("pg", provider === "postgres"));
                 expect(database.devDependencies?.["@types/pg"]).toBe(
-                  version("@types/pg", provider === "postgres" && yarn),
+                  version("@types/pg", provider === "postgres"),
                 );
                 expect(database.dependencies?.["temporal-polyfill"]).toBe(
                   dependencyVersionMap["temporal-polyfill"],

@@ -1,30 +1,36 @@
 {{#unless (eq packageManager "deno")}}
-import { appRoot } from "@prisma/composer";
 {{#if (eq provider "postgres")}}
+import { appRoot, resolve } from "@prisma/composer";
 import { postgres } from "@prisma/composer-prisma-cloud/orm";
 
 import { appContract } from "./{{#if (eq template "turborepo")}}packages/database/src{{else}}src/prisma{{/if}}/composer.ts";
 {{else}}
+import { appRoot } from "@prisma/composer";
 import { variable } from "@prisma/composer-prisma-cloud";
 {{/if}}
 import app from "./service.ts";
 
-export default appRoot("{{projectName}}", ({ provision }) => {
 {{#if (eq provider "postgres")}}
+export default appRoot("{{projectName}}", ({ environment, provision }) => {
   const database = provision(
     postgres({
       name: "database",
       contract: appContract,
       config: "./prisma.config.ts",
+      targetRef: resolve([environment.name], ([name]) =>
+        name === "production" ? "production" : "@contract",
+      ),
     }),
     { id: "database" },
   );
 
   provision(app, { deps: { database } });
+});
 {{else}}
+export default appRoot("{{projectName}}", ({ provision }) => {
   const databaseUrl = provision(variable.secret({ name: "MONGODB_URL" }));
 
   provision(app, { input: { databaseUrl } });
-{{/if}}
 });
+{{/if}}
 {{/unless}}

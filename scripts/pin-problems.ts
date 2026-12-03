@@ -1,5 +1,14 @@
 import { dependencyVersionMap } from "../src/constants/dependencies";
 
+export const ormPlatformPackageNames = [
+  "@prisma/orm-framework",
+  "@prisma/orm-family-sql",
+  "@prisma/orm-family-mongo",
+  "@prisma/orm-target-postgres",
+  "@prisma/orm-target-mongo",
+  "@prisma/orm-toolchain",
+] as const;
+
 export type Pins = Pick<
   typeof dependencyVersionMap,
   | "prisma"
@@ -9,6 +18,7 @@ export type Pins = Pick<
   | "@prisma/composer-prisma-cloud"
   | "@prisma/orm-postgres"
   | "@prisma/orm-mongo"
+  | (typeof ormPlatformPackageNames)[number]
   | "alchemy"
   | "effect"
 >;
@@ -36,6 +46,11 @@ export function findPinProblem(pins: Pins, registry: RegistryMetadata): string |
   }
   if (mongoVersion !== ormVersion) {
     return `@prisma/orm-mongo is pinned to ${mongoVersion} but @prisma/orm-postgres to ${ormVersion}.`;
+  }
+  for (const name of ormPlatformPackageNames) {
+    if (pins[name] !== ormVersion) {
+      return `${name} is pinned to ${pins[name]} but @prisma/orm-postgres to ${ormVersion}. The ORM packages peer each other at one exact version.`;
+    }
   }
 
   const composerCliVersion = registry.cliDependencies["@prisma/composer-cli"];

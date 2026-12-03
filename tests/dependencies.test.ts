@@ -8,11 +8,12 @@ import {
 
 describe("Prisma 8 dependency versions", () => {
   test("uses the selected Prisma 8 and Composer releases", () => {
-    expect(getDependencyVersion("@prisma/orm-postgres")).toBe("8.0.0-rc.25");
-    expect(getDependencyVersion("@prisma/orm-mongo")).toBe("8.0.0-rc.25");
-    expect(getDependencyVersion("@prisma/composer")).toBe("0.40.0");
-    expect(getDependencyVersion("@prisma/composer-prisma-cloud")).toBe("0.40.0");
-    expect(getDependencyVersion("prisma")).toBe("8.0.0-rc.36");
+    expect(getDependencyVersion("@prisma/orm-postgres")).toBe("8.0.0-rc.28");
+    expect(getDependencyVersion("@prisma/orm-mongo")).toBe("8.0.0-rc.28");
+    expect(getDependencyVersion("@prisma/orm-target-postgres")).toBe("8.0.0-rc.28");
+    expect(getDependencyVersion("@prisma/composer")).toBe("0.41.2");
+    expect(getDependencyVersion("@prisma/composer-prisma-cloud")).toBe("0.41.2");
+    expect(getDependencyVersion("prisma")).toBe("8.0.0-rc.39");
     expect(getDependencyVersion("alchemy")).toBe("2.0.0-beta.87");
     expect(getDependencyVersion("effect")).toBe("4.1.4");
     expect(getDependencyVersion("turbo")).toBe("2.11.13");
@@ -33,18 +34,40 @@ describe("getMissingYarnPeerDependencies", () => {
   test("adds peers in the section of the package that needs them, and @types/* as dev dependencies", () => {
     expect(
       getMissingYarnPeerDependencies({ dependencies: { "@prisma/orm-postgres": "x" } }),
-    ).toEqual({ dependencies: ["pg", "temporal-polyfill"], devDependencies: ["@types/pg"] });
+    ).toEqual({
+      dependencies: [
+        "@prisma/orm-family-sql",
+        "@prisma/orm-framework",
+        "@prisma/orm-target-postgres",
+        "@prisma/orm-toolchain",
+        "pg",
+        "temporal-polyfill",
+      ],
+      devDependencies: ["@types/pg"],
+    });
   });
 
   test("adds the peers of peers", () => {
     expect(getMissingYarnPeerDependencies({ devDependencies: { prisma: "x" } })).toEqual({
       dependencies: [],
-      devDependencies: ["@prisma/cli-engine", "@prisma/management-api-sdk"],
+      devDependencies: [
+        "@prisma/cli-engine",
+        "@prisma/management-api-sdk",
+        "@prisma/orm-framework",
+      ],
     });
     expect(
       getMissingYarnPeerDependencies({ dependencies: { "@prisma/composer-prisma-cloud": "x" } }),
     ).toEqual({
-      dependencies: ["@prisma/orm-postgres", "pg", "temporal-polyfill"],
+      dependencies: [
+        "@prisma/orm-postgres",
+        "@prisma/orm-family-sql",
+        "@prisma/orm-framework",
+        "@prisma/orm-target-postgres",
+        "@prisma/orm-toolchain",
+        "pg",
+        "temporal-polyfill",
+      ],
       devDependencies: ["@types/pg"],
     });
   });
@@ -55,7 +78,15 @@ describe("getMissingYarnPeerDependencies", () => {
         dependencies: { "@prisma/orm-postgres": "x" },
         devDependencies: { pg: "x", "temporal-polyfill": "x" },
       }),
-    ).toEqual({ dependencies: [], devDependencies: ["@types/pg"] });
+    ).toEqual({
+      dependencies: [
+        "@prisma/orm-family-sql",
+        "@prisma/orm-framework",
+        "@prisma/orm-target-postgres",
+        "@prisma/orm-toolchain",
+      ],
+      devDependencies: ["@types/pg"],
+    });
   });
 
   test("adds nothing when every peer is declared or no listed package has peers", () => {
