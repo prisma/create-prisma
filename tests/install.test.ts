@@ -16,6 +16,7 @@ import {
   CommandRunner,
   type CommandSpec,
 } from "../src/services/command-runner";
+import { ormPlatformPackages } from "../src/constants/db-packages";
 import { scaffoldCreateTemplate } from "../src/templates/render-create-template";
 import {
   getComposerScriptMap,
@@ -152,6 +153,10 @@ describe("writePrismaDependencies", () => {
       const packageJson = await readPackageJson(projectDir);
       expect(packageJson.dependencies).toMatchObject({
         "@prisma/orm-mongo": dependencyVersionMap["@prisma/orm-mongo"],
+        "@prisma/orm-family-mongo": dependencyVersionMap["@prisma/orm-family-mongo"],
+        "@prisma/orm-framework": dependencyVersionMap["@prisma/orm-framework"],
+        "@prisma/orm-target-mongo": dependencyVersionMap["@prisma/orm-target-mongo"],
+        "@prisma/orm-toolchain": dependencyVersionMap["@prisma/orm-toolchain"],
         arktype: dependencyVersionMap.arktype,
         mongodb: dependencyVersionMap.mongodb,
         "temporal-polyfill": dependencyVersionMap["temporal-polyfill"],
@@ -613,6 +618,22 @@ describe("generated templates", () => {
               const tsconfig = await readFile(path.join(projectDir, "tsconfig.json"), "utf8");
 
               if (packageManager === "deno") {
+                const denoPrismaConfig = await readFile(
+                  path.join(projectDir, "prisma.config.ts"),
+                  "utf8",
+                );
+                expect(denoPrismaConfig.includes("requiredCapabilities")).toBe(authoring === "psl");
+                if (authoring === "psl") {
+                  expect(denoPrismaConfig).toContain(
+                    "requiredCapabilities: [...postgres17, ...postgresDriver]",
+                  );
+                }
+                expect(packageJson.dependencies?.["@prisma/orm-postgres"]).toBe(
+                  dependencyVersionMap["@prisma/orm-postgres"],
+                );
+                for (const name of ormPlatformPackages.postgres) {
+                  expect(packageJson.dependencies?.[name]).toBeUndefined();
+                }
                 expect(await pathExists(path.join(projectDir, "deno.json"))).toBe(true);
                 expect(await pathExists(path.join(projectDir, "module.ts"))).toBe(false);
                 expect(await pathExists(path.join(projectDir, "service.ts"))).toBe(false);
@@ -669,17 +690,16 @@ describe("generated templates", () => {
                 } else {
                   expect(prismaConfig).not.toContain("requiredCapabilities");
                 }
-                for (const name of [
-                  "@prisma/orm-framework",
-                  "@prisma/orm-family-sql",
-                  "@prisma/orm-target-postgres",
-                  "@prisma/orm-toolchain",
-                  "pg",
-                ] as const) {
-                  expect(dbPackageJson.dependencies?.[name]).toBe(dependencyVersionMap[name]);
-                }
+                expect(dbPackageJson.dependencies?.pg).toBe(dependencyVersionMap.pg);
               } else {
                 expect(moduleSource).toContain('import { appRoot } from "@prisma/composer";');
+              }
+              const platformManifests =
+                template === "turborepo" ? [packageJson, dbPackageJson] : [packageJson];
+              for (const manifest of platformManifests) {
+                for (const name of ormPlatformPackages[provider]) {
+                  expect(manifest.dependencies?.[name]).toBe(dependencyVersionMap[name]);
+                }
               }
               expect(moduleSource).toContain('export default appRoot("matrix-app",');
               expect(packageJson.scripts?.deploy).toBeDefined();
