@@ -7,12 +7,16 @@ import type {
   AuthoringStyle,
   CreateTemplate,
   DatabaseProvider,
+  PackageManager,
   PrismaSetupCommandInput,
 } from "../../types";
 import { PRISMA_PLATFORM_CLI_PACKAGE } from "../../constants/dependencies";
 import { CreateCancellationError } from "../../create-outcome";
 import { CommandExecutionError } from "../../services/command-runner";
-import { getLocalPackageBinaryArgs } from "../../utils/package-manager";
+import {
+  getLocalPackageBinaryArgs,
+  getLocalPackageBinaryCommand,
+} from "../../utils/package-manager";
 import { redactSecrets } from "../../utils/errors";
 import {
   decodePrismaCommandResult,
@@ -120,9 +124,9 @@ export const initializeAgentSkills = Effect.fn("PrismaSetup.initializeSkills")(f
 });
 
 const MigrationPlanResultSchema = Schema.Struct({
-  to: Schema.optionalKey(Schema.String),
-  dir: Schema.optionalKey(Schema.String),
-  baselineDir: Schema.optionalKey(Schema.String),
+  to: Schema.optionalKey(Schema.Unknown),
+  dir: Schema.optionalKey(Schema.Unknown),
+  baselineDir: Schema.optionalKey(Schema.Unknown),
 });
 type MigrationPlanResult = typeof MigrationPlanResultSchema.Type;
 
@@ -131,10 +135,11 @@ export const hasComposerModule = (context: Pick<PrismaSetupContext, "packageMana
 
 const withProductionRefAdvice = (
   error: PrismaCliCommandError | CommandExecutionError,
+  packageManager: PackageManager,
   migrationDir: string,
 ) =>
   new PrismaCliCommandError({
-    message: `${error.message}\nThe baseline migration was written to ${migrationDir}, but the production ref was not set. Run \`prisma migration ref set production ${migrationDir}\` before deploying.`,
+    message: `${error.message}\nThe baseline migration was written to ${migrationDir}, but the production ref was not set. Run \`${getLocalPackageBinaryCommand(packageManager, "prisma", ["migration", "ref", "set", "production", migrationDir])}\` before deploying.`,
     ...(error instanceof PrismaCliCommandError
       ? {
           ...(error.command === undefined ? {} : { command: error.command }),
@@ -156,18 +161,23 @@ const setProductionMigrationRef = Effect.fn("PrismaSetup.setProductionRef")(func
   projectDir: string,
   plan: MigrationPlanResult,
 ) {
-  const migrationDir = plan.dir ?? plan.baselineDir ?? "the new directory under migrations/app";
-  if (plan.to === undefined) {
+  const migrationDir =
+    [plan.dir, plan.baselineDir].find((value) => typeof value === "string") ??
+    "<the migration directory under migrations/app>";
+  if (typeof plan.to !== "string") {
     return yield* withProductionRefAdvice(
       new PrismaCliCommandError({
         message:
           "prisma migration plan did not report the contract the baseline migration ends at.",
       }),
+      context.packageManager,
       migrationDir,
     );
   }
   yield* runPrismaCli(context, projectDir, ["migration", "ref", "set", "production", plan.to]).pipe(
-    Effect.mapError((error) => withProductionRefAdvice(error, migrationDir)),
+    Effect.mapError((error) =>
+      withProductionRefAdvice(error, context.packageManager, migrationDir),
+    ),
   );
 });
 

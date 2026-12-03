@@ -427,6 +427,8 @@ describe("Prisma setup commands", () => {
 describe("createBaselineMigration", () => {
   const contractHash = "a".repeat(64);
   const migrationDir = "migrations/app/20261203000000_init";
+  const npmRefSetAdvice = (directory: string) =>
+    `Run \`npm exec --offline --yes=false -- prisma migration ref set production ${directory}\` before deploying.`;
   const envelope = (result: unknown, ok = true) =>
     JSON.stringify({ kind: "result", envelope: { ok, result } });
 
@@ -487,8 +489,15 @@ describe("createBaselineMigration", () => {
     const { commands, outcome } = await runWith("npm", planResponse({ dir: migrationDir }));
     expect(commands).toHaveLength(1);
     expect(outcome._tag).toBe("Failure");
+    expect(JSON.stringify(outcome)).toContain(npmRefSetAdvice(migrationDir));
+  });
+
+  test("fails with the command to finish when the plan reports a contract that is not a string", async () => {
+    const { commands, outcome } = await runWith("npm", planResponse({ to: 42 }));
+    expect(commands).toHaveLength(1);
+    expect(outcome._tag).toBe("Failure");
     expect(JSON.stringify(outcome)).toContain(
-      `prisma migration ref set production ${migrationDir}`,
+      npmRefSetAdvice("<the migration directory under migrations/app>"),
     );
   });
 
@@ -508,7 +517,7 @@ describe("createBaselineMigration", () => {
     const failure = JSON.stringify(outcome);
     expect(failure).toContain("Unknown contract");
     expect(failure).toContain("MIGRATION.UNKNOWN_CONTRACT");
-    expect(failure).toContain(`prisma migration ref set production ${migrationDir}`);
+    expect(failure).toContain(npmRefSetAdvice(migrationDir));
   });
 });
 
