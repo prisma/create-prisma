@@ -1,13 +1,10 @@
+import {
+  getDbPackages,
+  ormPlatformPackages,
+  type OrmPlatformPackage,
+} from "../src/constants/db-packages";
 import { dependencyVersionMap } from "../src/constants/dependencies";
-
-export const ormPlatformPackageNames = [
-  "@prisma/orm-framework",
-  "@prisma/orm-family-sql",
-  "@prisma/orm-family-mongo",
-  "@prisma/orm-target-postgres",
-  "@prisma/orm-target-mongo",
-  "@prisma/orm-toolchain",
-] as const;
+import type { DatabaseProvider } from "../src/types";
 
 export type Pins = Pick<
   typeof dependencyVersionMap,
@@ -18,7 +15,7 @@ export type Pins = Pick<
   | "@prisma/composer-prisma-cloud"
   | "@prisma/orm-postgres"
   | "@prisma/orm-mongo"
-  | (typeof ormPlatformPackageNames)[number]
+  | OrmPlatformPackage
   | "alchemy"
   | "effect"
 >;
@@ -47,7 +44,7 @@ export function findPinProblem(pins: Pins, registry: RegistryMetadata): string |
   if (mongoVersion !== ormVersion) {
     return `@prisma/orm-mongo is pinned to ${mongoVersion} but @prisma/orm-postgres to ${ormVersion}.`;
   }
-  for (const name of ormPlatformPackageNames) {
+  for (const name of new Set(Object.values(ormPlatformPackages).flat())) {
     if (pins[name] !== ormVersion) {
       return `${name} is pinned to ${pins[name]} but @prisma/orm-postgres to ${ormVersion}. The ORM packages peer each other at one exact version.`;
     }
@@ -232,6 +229,41 @@ export function findYarnPeerProblem(
         return (
           `${fixLocation} lists ${name} under ${owner}, but ${packageSpecs.join(" and ")} ` +
           `${packageSpecs.length > 1 ? "do" : "does"} not require it as a peer.\n` +
+          `Remove it from that entry.`
+        );
+      }
+    }
+  }
+  return undefined;
+}
+
+export function findPlatformPackageProblem(
+  platformPackages: Record<DatabaseProvider, readonly string[]>,
+  facadePeers: Record<string, readonly PeerMetadata[]>,
+): string | undefined {
+  const fixLocation = "ormPlatformPackages in src/constants/db-packages.ts";
+  for (const [provider, listed] of Object.entries(platformPackages)) {
+    const facade = getDbPackages(provider as DatabaseProvider);
+    const packages = facadePeers[facade];
+    if (!packages?.length) return `No npm metadata was fetched for the peers of ${facade}.`;
+    const required = packages.flatMap(({ peerDependencies, peerDependenciesMeta }) =>
+      Object.keys(peerDependencies).filter(
+        (name) => name.startsWith("@prisma/") && !peerDependenciesMeta[name]?.optional,
+      ),
+    );
+    const specs = packages.map(({ packageSpec }) => packageSpec).join(" and ");
+    for (const name of required) {
+      if (!listed.includes(name)) {
+        return (
+          `${specs} requires the peer dependency ${name}, which ${provider} apps do not list.\n` +
+          `Add ${name} to the ${provider} entry of ${fixLocation} and pin it to the ORM version.`
+        );
+      }
+    }
+    for (const name of listed) {
+      if (!required.includes(name)) {
+        return (
+          `${fixLocation} lists ${name} for ${provider}, but ${specs} does not require it as a peer.\n` +
           `Remove it from that entry.`
         );
       }

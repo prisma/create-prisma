@@ -166,8 +166,10 @@ describe("writePrismaDependencies", () => {
     const expected = {
       postgres: {
         dependencies: pinned([
+          "@prisma/cli-engine",
           "@prisma/composer",
           "@prisma/composer-prisma-cloud",
+          "@prisma/management-api-sdk",
           "@prisma/orm-family-sql",
           "@prisma/orm-framework",
           "@prisma/orm-postgres",
@@ -179,9 +181,7 @@ describe("writePrismaDependencies", () => {
           "temporal-polyfill",
         ]),
         devDependencies: pinned([
-          "@prisma/cli-engine",
           "@prisma/dev",
-          "@prisma/management-api-sdk",
           "@types/node",
           "@types/pg",
           "prisma",
@@ -192,8 +192,10 @@ describe("writePrismaDependencies", () => {
       },
       mongo: {
         dependencies: pinned([
+          "@prisma/cli-engine",
           "@prisma/composer",
           "@prisma/composer-prisma-cloud",
+          "@prisma/management-api-sdk",
           "@prisma/orm-family-mongo",
           "@prisma/orm-family-sql",
           "@prisma/orm-framework",
@@ -210,8 +212,6 @@ describe("writePrismaDependencies", () => {
           "temporal-polyfill",
         ]),
         devDependencies: pinned([
-          "@prisma/cli-engine",
-          "@prisma/management-api-sdk",
           "@types/node",
           "@types/pg",
           "prisma",
@@ -257,8 +257,10 @@ describe("writePrismaDependencies", () => {
       postgres: {
         root: {
           dependencies: pinned([
+            "@prisma/cli-engine",
             "@prisma/composer",
             "@prisma/composer-prisma-cloud",
+            "@prisma/management-api-sdk",
             "@prisma/orm-family-sql",
             "@prisma/orm-framework",
             "@prisma/orm-postgres",
@@ -270,9 +272,7 @@ describe("writePrismaDependencies", () => {
             "temporal-polyfill",
           ]),
           devDependencies: pinned([
-            "@prisma/cli-engine",
             "@prisma/dev",
-            "@prisma/management-api-sdk",
             "@types/node",
             "@types/pg",
             "prisma",
@@ -282,6 +282,8 @@ describe("writePrismaDependencies", () => {
         },
         database: {
           dependencies: pinned([
+            "@prisma/cli-engine",
+            "@prisma/management-api-sdk",
             "@prisma/orm-family-sql",
             "@prisma/orm-framework",
             "@prisma/orm-postgres",
@@ -296,8 +298,10 @@ describe("writePrismaDependencies", () => {
       mongo: {
         root: {
           dependencies: pinned([
+            "@prisma/cli-engine",
             "@prisma/composer",
             "@prisma/composer-prisma-cloud",
+            "@prisma/management-api-sdk",
             "@prisma/orm-family-mongo",
             "@prisma/orm-family-sql",
             "@prisma/orm-framework",
@@ -313,18 +317,12 @@ describe("writePrismaDependencies", () => {
             "pg",
             "temporal-polyfill",
           ]),
-          devDependencies: pinned([
-            "@prisma/cli-engine",
-            "@prisma/management-api-sdk",
-            "@types/node",
-            "@types/pg",
-            "prisma",
-            "turbo",
-            "typescript",
-          ]),
+          devDependencies: pinned(["@types/node", "@types/pg", "prisma", "turbo", "typescript"]),
         },
         database: {
           dependencies: pinned([
+            "@prisma/cli-engine",
+            "@prisma/management-api-sdk",
             "@prisma/orm-family-mongo",
             "@prisma/orm-framework",
             "@prisma/orm-mongo",
@@ -739,12 +737,14 @@ describe("generated templates", () => {
                 expect(root.dependencies?.mongodb).toBe(
                   version("mongodb", provider === "mongo" && yarn),
                 );
-                expect(root.devDependencies?.["@prisma/cli-engine"]).toBe(
-                  version("@prisma/cli-engine", yarn),
-                );
-                expect(root.devDependencies?.["@prisma/management-api-sdk"]).toBe(
-                  version("@prisma/management-api-sdk", yarn),
-                );
+                for (const manifest of [root, database]) {
+                  for (const name of [
+                    "@prisma/cli-engine",
+                    "@prisma/management-api-sdk",
+                  ] as const) {
+                    expect(manifest.dependencies?.[name]).toBe(version(name, yarn));
+                  }
+                }
                 expect(database.dependencies?.["@prisma/orm-postgres"]).toBe(
                   version("@prisma/orm-postgres", provider === "postgres"),
                 );

@@ -144,9 +144,12 @@ test("adds the peers Yarn does not install before the first dependency installat
               const packageJson = JSON.parse(
                 yield* fs.readFileString(path.join(spec.cwd, "package.json")).pipe(Effect.orDie),
               );
-              expect(Object.keys(packageJson.dependencies)).toContain("effect");
-              expect(Object.keys(packageJson.devDependencies)).toEqual(
-                expect.arrayContaining(["@prisma/cli-engine", "@prisma/management-api-sdk"]),
+              expect(Object.keys(packageJson.dependencies)).toEqual(
+                expect.arrayContaining([
+                  "effect",
+                  "@prisma/cli-engine",
+                  "@prisma/management-api-sdk",
+                ]),
               );
               installChecked = true;
               return yield* new CommandExecutionError({

@@ -1,4 +1,5 @@
 import type { CreateTemplate, PackageManager } from "../types";
+import { ormPlatformPackages } from "./db-packages";
 
 export const dependencyVersionMap = {
   "@astrojs/node": "^11.1.9",
@@ -69,33 +70,38 @@ export type AvailableDependency = keyof typeof dependencyVersionMap;
 
 // Yarn does not install peer dependencies, so a Yarn app lists the required peers
 // of each key here in every package.json that lists the key. The keys are the
-// Prisma packages create-prisma writes and alchemy; an empty list means the package
-// has no required peer. `bun run check:pins` verifies each list and its versions against npm, for
-// these keys only. The peers of other packages an app lists, such as pg, mongodb and
-// the framework packages, are not checked.
+// Prisma packages create-prisma writes, the ORM's platform packages among them, and
+// alchemy; an empty list means the package has no required peer. `bun run check:pins`
+// verifies each list and its versions against npm, for these keys only. The peers of
+// other packages an app lists, such as pg, mongodb and the framework packages, are not
+// checked.
 export const yarnPeerDependencies = {
   "@prisma/cli-engine": ["@prisma/management-api-sdk"],
   "@prisma/composer": [],
   "@prisma/composer-prisma-cloud": ["@prisma/orm-postgres", "@types/pg", "pg"],
   "@prisma/dev": [],
   "@prisma/management-api-sdk": [],
-  "@prisma/orm-mongo": [
+  "@prisma/orm-family-mongo": ["@prisma/orm-framework", "@prisma/orm-toolchain"],
+  "@prisma/orm-family-sql": ["@prisma/orm-framework", "@prisma/orm-toolchain"],
+  "@prisma/orm-framework": [],
+  "@prisma/orm-mongo": [...ormPlatformPackages.mongo, "mongodb", "temporal-polyfill"],
+  "@prisma/orm-postgres": [...ormPlatformPackages.postgres, "@types/pg", "pg", "temporal-polyfill"],
+  "@prisma/orm-target-mongo": [
     "@prisma/orm-family-mongo",
     "@prisma/orm-framework",
-    "@prisma/orm-target-mongo",
     "@prisma/orm-toolchain",
     "mongodb",
     "temporal-polyfill",
   ],
-  "@prisma/orm-postgres": [
+  "@prisma/orm-target-postgres": [
     "@prisma/orm-family-sql",
     "@prisma/orm-framework",
-    "@prisma/orm-target-postgres",
     "@prisma/orm-toolchain",
     "@types/pg",
     "pg",
     "temporal-polyfill",
   ],
+  "@prisma/orm-toolchain": ["@prisma/cli-engine", "@prisma/orm-framework"],
   alchemy: ["effect"],
   // Also the peers of @prisma/orm-toolchain, which prisma.config.ts loads when the
   // prisma CLI runs it.

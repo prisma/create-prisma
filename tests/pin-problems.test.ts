@@ -5,6 +5,7 @@ import path from "node:path";
 
 import {
   findPinProblem,
+  findPlatformPackageProblem,
   findYarnPeerProblem,
   isNoMatchingVersion,
   newestPublishedVersion,
@@ -318,6 +319,41 @@ describe("npm view failures", () => {
   });
 });
 
+describe("findPlatformPackageProblem", () => {
+  const facadePeers = (peers: Record<string, Record<string, string>>) =>
+    Object.fromEntries(
+      Object.entries(peers).map(([name, peerDependencies]) => [
+        name,
+        [{ packageSpec: `${name}@8.0.0-rc.28`, peerDependencies, peerDependenciesMeta: {} }],
+      ]),
+    );
+  const platformPackages = { postgres: ["@prisma/orm-framework"], mongo: [] };
+
+  test("accepts lists equal to the @prisma/* peers of each ORM package", () => {
+    expect(
+      findPlatformPackageProblem(
+        platformPackages,
+        facadePeers({
+          "@prisma/orm-postgres": { "@prisma/orm-framework": "8.0.0-rc.28", pg: "^8.22.0" },
+          "@prisma/orm-mongo": { mongodb: "^7.0.0" },
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
+  test("rejects a listed package the ORM package does not peer", () => {
+    expect(
+      findPlatformPackageProblem(
+        platformPackages,
+        facadePeers({ "@prisma/orm-postgres": {}, "@prisma/orm-mongo": {} }),
+      ),
+    ).toBe(
+      "ormPlatformPackages in src/constants/db-packages.ts lists @prisma/orm-framework for postgres, " +
+        "but @prisma/orm-postgres@8.0.0-rc.28 does not require it as a peer.\nRemove it from that entry.",
+    );
+  });
+});
+
 const ormVersion = dependencyVersionMap["@prisma/orm-postgres"];
 const npmPeersToday: Record<string, Record<string, string>> = {
   "@prisma/cli-engine": { "@prisma/management-api-sdk": "^1.55.0" },
@@ -326,6 +362,15 @@ const npmPeersToday: Record<string, Record<string, string>> = {
     "@types/pg": "^8.20.0",
     "@prisma/orm-postgres": ormVersion,
   },
+  "@prisma/orm-family-mongo": {
+    "@prisma/orm-framework": ormVersion,
+    "@prisma/orm-toolchain": ormVersion,
+  },
+  "@prisma/orm-family-sql": {
+    "@prisma/orm-framework": ormVersion,
+    "@prisma/orm-toolchain": ormVersion,
+  },
+  "@prisma/orm-framework": {},
   "@prisma/orm-mongo": {
     mongodb: "^7.0.0",
     "temporal-polyfill": "^1.0.8",
@@ -342,6 +387,21 @@ const npmPeersToday: Record<string, Record<string, string>> = {
     "@prisma/orm-toolchain": ormVersion,
     "@prisma/orm-family-sql": ormVersion,
     "@prisma/orm-target-postgres": ormVersion,
+  },
+  "@prisma/orm-target-mongo": {
+    mongodb: "^7.0.0",
+    "temporal-polyfill": "^1.0.8",
+    "@prisma/orm-framework": ormVersion,
+    "@prisma/orm-toolchain": ormVersion,
+    "@prisma/orm-family-mongo": ormVersion,
+  },
+  "@prisma/orm-target-postgres": {
+    pg: "^8.22.0",
+    "@types/pg": "^8.20.0",
+    "temporal-polyfill": "^1.0.8",
+    "@prisma/orm-framework": ormVersion,
+    "@prisma/orm-toolchain": ormVersion,
+    "@prisma/orm-family-sql": ormVersion,
   },
   "@prisma/orm-toolchain": {
     "@prisma/cli-engine": "0.10.4",
@@ -464,6 +524,18 @@ describe("check:pins", () => {
     expect(stderr).toBe(
       `No published version of pg matches its pin ${dependencyVersionMap.pg}.\n` +
         "Change the pg pin in src/constants/dependencies.ts to a published version.\n",
+    );
+  });
+
+  test("exits non-zero when the ORM package gains a platform package", async () => {
+    const { exitCode, stderr } = await runCheckPins({
+      extraPeers: { "@prisma/orm-mongo": { "@prisma/orm-adapter-mongo": ormVersion } },
+    });
+    expect(exitCode).toBe(1);
+    expect(stderr).toBe(
+      `@prisma/orm-mongo@${ormVersion} requires the peer dependency @prisma/orm-adapter-mongo, ` +
+        "which mongo apps do not list.\nAdd @prisma/orm-adapter-mongo to the mongo entry of " +
+        "ormPlatformPackages in src/constants/db-packages.ts and pin it to the ORM version.\n",
     );
   });
 
