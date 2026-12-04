@@ -79,10 +79,10 @@ After changing the contract, emit it:
 {{runScriptCommand packageManager "contract:emit"}}
 ```
 
-Plan a migration that ends at the new contract. The command prints the migration directory it writes:
+Plan a migration from the contract the production ref points at to the new contract. The command prints the migration directory it writes:
 
 ```bash
-{{{prismaCommand packageManager "migration plan --name <change-name>"}}}
+{{{prismaCommand packageManager "migration plan --name <change-name> --from production"}}}
 ```
 
 Point the production ref at that directory, so the next deploy migrates production to it:
@@ -143,10 +143,10 @@ After changing the contract, emit it:
 {{runScriptCommand packageManager "contract:emit"}}
 ```
 
-Plan a migration that ends at the new contract. The command prints the migration directory it writes:
+Plan a migration from the contract the production ref points at to the new contract. The command prints the migration directory it writes:
 
 ```bash
-{{{prismaCommand packageManager "migration plan --name <change-name>"}}}
+{{{prismaCommand packageManager "migration plan --name <change-name> --from production"}}}
 ```
 
 Point the production ref at that directory, so the next deploy migrates production to it:
