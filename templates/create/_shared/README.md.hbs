@@ -91,7 +91,7 @@ Point the production ref at that directory, so the next deploy migrates producti
 {{{prismaCommand packageManager "migration ref set production <migration-directory>"}}}
 ```
 
-Commit the contract, the new migration and the ref together.
+Commit the contract and the `migrations/` folder together.
 {{else}}
 After changing the contract, run:
 
@@ -155,7 +155,7 @@ Point the production ref at that directory, so the next deploy migrates producti
 {{{prismaCommand packageManager "migration ref set production <migration-directory>"}}}
 ```
 
-Commit the contract, the new migration and the ref together.
+Commit the contract and the `migrations/` folder together.
 {{else}}
 After changing the contract, run:
 
