@@ -8,7 +8,7 @@ import {
   scaffoldCreatePackageManagerTemplatesEffect,
   scaffoldCreateSharedTemplatesEffect,
 } from "../templates/render-create-template";
-import type { CreateTemplate, PrismaSetupCommandInput } from "../types";
+import { type CreateTemplate, isServiceTemplate, type PrismaSetupCommandInput } from "../types";
 import { getErrorMessage } from "../utils/errors";
 import { getInstallCommand } from "../utils/package-manager";
 import { atCreateStage } from "../workflow/failure";
@@ -128,10 +128,14 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
         });
         yield* ensureComposerTypeScriptOptions(projectDir);
         if (context.databaseProvider === "mongo") yield* ensureMongoEnvironment(projectDir);
-        if (hasComposerModule(context)) {
+        if (hasComposerModule(context, template)) {
           yield* ensureGitignoreEntry(projectDir, "/.alchemy");
           yield* ensureGitignoreEntry(projectDir, "/.prisma-composer");
         }
+        // The Prisma CLI keeps the linked project and the Service deploy's files in
+        // .prisma/ and ignores it on first use; ignoring it now keeps the first
+        // commit's tree clean after a deploy.
+        if (isServiceTemplate(template)) yield* ensureGitignoreEntry(projectDir, ".prisma/");
       }),
       "configure_project",
       "project_configuration_failed",
@@ -156,7 +160,7 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
     if (context.databaseProvider === "postgres") {
       yield* Effect.sync(() => progress?.message("Authoring the baseline migration..."));
       yield* atCreateStage(
-        createBaselineMigration(context, projectDir),
+        createBaselineMigration(context, projectDir, template),
         "plan_migration",
         "migration_plan_failed",
       );
@@ -211,6 +215,7 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
   const deployment = context.shouldDeploy
     ? yield* deployNewProjectWithComposerEffect({
         appName: projectName,
+        mode: isServiceTemplate(template) ? "service" : "composer",
         packageManager: context.packageManager,
         projectDir,
         shouldPromptForWorkspace: context.shouldPromptForWorkspace,

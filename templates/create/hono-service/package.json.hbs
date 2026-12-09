@@ -1,0 +1,24 @@
+{
+  "name": "{{projectName}}",
+  "private": true,
+  {{#if packageManagerManifest}}
+  "packageManager": "{{packageManagerManifest}}",
+  {{/if}}
+  "type": "module",
+  "engines": {
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
+  },
+  "scripts": {
+    "dev": "{{runtimeScript packageManager "dev" "src/dev.ts" "dist/src/index.js"}}",
+    "build": "tsdown",
+    "start": "node dist/server.mjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.5",
+    "hono": "^5.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "^6.0.3"
+  }
+}

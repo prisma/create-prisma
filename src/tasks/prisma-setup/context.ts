@@ -8,6 +8,7 @@ import {
   agentSkillTargets,
   AuthoringStyleSchema,
   DatabaseProviderSchema,
+  isServiceTemplate,
   PackageManagerSchema,
   packageManagers,
   parseAgentSkillSelection,
@@ -163,9 +164,21 @@ export const collectPrismaSetupContextEffect = Effect.fn("PrismaSetup.collectCon
     input.skills === undefined
       ? undefined
       : yield* resolveRequestedAgentSkills(input.skills, output);
+  const serviceTemplate = isServiceTemplate(options.template);
+  if (serviceTemplate && input.provider === "mongo") {
+    return yield* new CreateFailure({
+      stage: "collect_context",
+      reason: "unsupported_configuration",
+      message: `The ${options.template} template requires PostgreSQL: its deploy provisions Prisma Postgres.`,
+    });
+  }
   const databaseProvider =
     input.provider ??
-    (useDefaults ? DEFAULT_DATABASE_PROVIDER : yield* promptForDatabaseProvider(output));
+    (serviceTemplate
+      ? "postgres"
+      : useDefaults
+        ? DEFAULT_DATABASE_PROVIDER
+        : yield* promptForDatabaseProvider(output));
   const authoring =
     input.authoring ?? (useDefaults ? DEFAULT_AUTHORING : yield* promptForAuthoringStyle(output));
   const detectedPackageManager = yield* detectPackageManagerEffect(projectDir);

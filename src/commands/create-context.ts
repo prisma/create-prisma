@@ -170,6 +170,11 @@ const promptForCreateTemplate = Effect.fn("Prompts.template")(function* (output:
           hint: "Script-first Prisma 8 starter with no web framework",
         },
         { value: "hono", label: "Hono", hint: "Lightweight TypeScript API server" },
+        {
+          value: "hono-service",
+          label: "Hono as a Prisma Service",
+          hint: "Hono API deployed by prisma deploy, without Prisma Composer (PostgreSQL)",
+        },
         { value: "elysia", label: "Elysia", hint: "Bun-friendly TypeScript API server" },
         {
           value: "nest",

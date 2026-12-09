@@ -31,6 +31,57 @@ deno task contract:emit
 ```
 
 Prisma Compute does not support Deno deployments yet.
+{{else if (eq template "hono-service")}}
+A Hono app with Prisma 8 and PostgreSQL, deployed to Prisma Compute as one Service. It has no Prisma Composer app: `prisma deploy` deploys this folder as it is.
+
+## Run locally
+
+```bash
+{{runScriptCommand packageManager "dev"}}
+```
+
+`src/dev.ts` starts a local Prisma Postgres, which keeps its data between runs, applies the committed migrations to it, and starts the app. To use another database, set `DATABASE_URL` and the local one is not started.
+
+The home page returns a greeting without querying the database. Visiting `/users` inserts the starter users idempotently from `src/prisma/seed.ts` and returns them.
+
+## Deploy
+
+```bash
+{{runScriptCommand packageManager "deploy"}}
+```
+
+`prisma deploy` installs from the lockfile, runs the `build` script (tsdown, into `dist/server.mjs`), and starts the app with the `start` script. The app listens on `PORT`. To change any of these, add a `service` section to `prisma.config.ts` with `install`, `build`, `start` or `port`.
+
+A Service deploy does not create a database or apply migrations. If create-prisma deployed this app, it already created the project, its Prisma Postgres database and the production `DATABASE_URL`. Otherwise, do that once before the first deploy:
+
+```bash
+{{{prismaCommand packageManager "project create"}}} {{projectName}} --region us-east-1
+{{{prismaCommand packageManager "postgres create database"}}}
+export DATABASE_URL="<the connection string postgres create printed>"
+{{{prismaCommand packageManager "db migrate --no-advance-ref"}}}
+{{{prismaCommand packageManager "project env add DATABASE_URL --role production"}}}
+```
+
+`postgres create` prints the connection string only once. `prisma postgres connection create` makes another.
+
+## Prisma
+
+- Contract: `src/prisma/contract{{#if (eq authoring "typescript")}}.ts{{else}}.prisma{{/if}}`
+- Prisma config: `prisma.config.ts`
+
+After changing the contract, emit it and plan a migration:
+
+```bash
+{{runScriptCommand packageManager "contract:emit"}}
+{{{prismaCommand packageManager "migration plan --name <change-name>"}}}
+```
+
+The dev script applies it locally on its next start. Apply it to the production database before deploying code that needs it:
+
+```bash
+export DATABASE_URL="<the production connection string>"
+{{{prismaCommand packageManager "db migrate --no-advance-ref"}}}
+```
 {{else if (eq template "turborepo")}}
 A minimal Prisma 8 monorepo with Turborepo and a plain Node.js HTTP server.
 

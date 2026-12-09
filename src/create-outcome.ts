@@ -18,6 +18,11 @@ export const CreateFailureStageSchema = Schema.Literals([
   "check_project_name",
   "build",
   "composer_deploy",
+  "create_project",
+  "provision_database",
+  "migrate_database",
+  "set_environment",
+  "service_deploy",
   "unknown",
 ]);
 export type CreateFailureStage = typeof CreateFailureStageSchema.Type;
@@ -51,6 +56,11 @@ export const CreateFailureReasonSchema = Schema.Literals([
   "project_name_collision",
   "build_failed",
   "composer_deploy_failed",
+  "project_create_failed",
+  "database_provision_failed",
+  "database_migration_failed",
+  "environment_set_failed",
+  "service_deploy_failed",
   "unexpected_error",
 ]);
 export type CreateFailureReason = typeof CreateFailureReasonSchema.Type;
