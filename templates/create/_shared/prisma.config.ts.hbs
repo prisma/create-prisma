@@ -36,12 +36,14 @@ import { defineConfig as ormConfig{{#unless (eq authoring "typescript")}}, postg
 {{else}}
 import { defineConfig as ormConfig } from "@prisma/orm-mongo/config";
 {{/if}}
+{{#if composer}}
 import { defineConfig as composer } from "@prisma/composer/config";
 import { nodeBuild } from "@prisma/composer/node/control";
 {{#if (eq template "next")}}
 import { nextjsBuild } from "@prisma/composer/nextjs/control";
 {{/if}}
 import { prismaCloud, prismaState } from "@prisma/composer-prisma-cloud/control";
+{{/if}}
 
 export default definePrismaConfig({
   skills: {
@@ -67,10 +69,12 @@ export default definePrismaConfig({
       connection: process.env.DATABASE_URL!,
     },
   }),
+{{#if composer}}
   composer: composer({
     entry: "./module.ts",
     extensions: [prismaCloud({ region: "us-east-1" }), nodeBuild(){{#if (eq template "next")}}, nextjsBuild(){{/if}}],
     state: prismaState(),
   }),
+{{/if}}
 });
 {{/if}}

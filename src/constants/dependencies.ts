@@ -1,4 +1,4 @@
-import type { CreateTemplate, PackageManager } from "../types";
+import { type CreateTemplate, isServiceTemplate, type PackageManager } from "../types";
 import { ormPlatformPackages } from "./db-packages";
 
 export const dependencyVersionMap = {
@@ -148,7 +148,11 @@ export function getDependencyVersion(packageName: string): string | undefined {
 
 function usesTsdown(template: CreateTemplate): boolean {
   return (
-    template === "minimal" || template === "hono" || template === "elysia" || template === "nest"
+    template === "minimal" ||
+    template === "hono" ||
+    template === "hono-service" ||
+    template === "elysia" ||
+    template === "nest"
   );
 }
 
@@ -156,7 +160,10 @@ export function getCreateTemplateDependencies(
   template: CreateTemplate,
   packageManager: PackageManager,
 ): CreateTemplateDependencyTarget[] {
-  const dependencies = ["@prisma/composer", "@prisma/composer-prisma-cloud", "alchemy"];
+  // A Service template is deployed by `prisma deploy` with no Composer app.
+  const dependencies = isServiceTemplate(template)
+    ? []
+    : ["@prisma/composer", "@prisma/composer-prisma-cloud", "alchemy"];
   const devDependencies: string[] = [];
 
   if (usesTsdown(template)) {

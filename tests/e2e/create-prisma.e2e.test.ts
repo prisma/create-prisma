@@ -746,6 +746,85 @@ describe("create-prisma e2e", () => {
   );
 
   test(
+    "creates a hono-service app that runs on a local Prisma Postgres without Composer",
+    async () => {
+      const rootDir = await mkdtemp(path.join(tmpdir(), "create-prisma-service-e2e-"));
+      tempRoots.push(rootDir);
+      const projectName = `service-npm-${process.pid}`;
+      const { result, exitCode } = await runCreatePrismaJson(rootDir, [
+        projectName,
+        "--template",
+        "hono-service",
+        "--authoring",
+        "psl",
+        "--package-manager",
+        "npm",
+        "--skills",
+        "none",
+        "--no-deploy",
+        "--json",
+      ]);
+      expect(result).toMatchObject({
+        ok: true,
+        project: { template: "hono-service", databaseProvider: "postgres" },
+      });
+      expect(exitCode).toBe(0);
+
+      const projectDir = path.join(rootDir, projectName);
+      for (const composerFile of ["module.ts", "service.ts", "src/prisma/composer.ts"]) {
+        expect(await pathExists(path.join(projectDir, composerFile))).toBe(false);
+      }
+      const packageJson = JSON.parse(
+        await readFile(path.join(projectDir, "package.json"), "utf8"),
+      ) as Record<string, any>;
+      expect(packageJson.dependencies["@prisma/composer"]).toBeUndefined();
+      expect(packageJson.scripts.dev).toBe("tsx watch src/dev.ts");
+
+      await runCommand(projectDir, ["npm", "run", "build"]);
+      expect(await readdir(path.join(projectDir, "dist"))).toEqual(["server.mjs"]);
+      await runCommand(projectDir, ["npx", "tsc", "--noEmit"]);
+
+      // Run the dev entry without tsx's watcher, so killing the process stops the app and
+      // its database. The app listens on its default port: @prisma/dev also reads PORT
+      // when it picks its own ports.
+      const { PORT: _port, ...devEnv } = appEnv;
+      const child = Bun.spawn({
+        cmd: ["node", "--import", "tsx", "src/dev.ts"],
+        cwd: projectDir,
+        env: {
+          ...devEnv,
+          PATH: `${path.join(projectDir, "node_modules/.bin")}${path.delimiter}${devEnv.PATH ?? ""}`,
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const output = Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+      ]);
+      let failure: unknown;
+      try {
+        const response = await fetchUntilReady("http://127.0.0.1:3000/users", Date.now() + 90_000);
+        expect(response.status).toBe(200);
+        const users = (await response.json()) as Array<{ name: string }>;
+        expect(users.map((user) => user.name)).toEqual(["Alice", "Bob", "Carol"]);
+      } catch (error) {
+        failure = error;
+      } finally {
+        child.kill();
+        await child.exited;
+      }
+      if (failure) {
+        const [stdout, stderr] = await output;
+        throw new Error(`The dev entry did not serve /users.\n${stdout}\n${stderr}`, {
+          cause: failure,
+        });
+      }
+    },
+    TEST_TIMEOUT,
+  );
+
+  test(
     "installs a MongoDB app with npm and runs it against MongoDB",
     async () => {
       const rootDir = await mkdtemp(path.join(tmpdir(), "create-prisma-mongo-npm-e2e-"));

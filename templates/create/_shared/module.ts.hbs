@@ -1,4 +1,4 @@
-{{#unless (eq packageManager "deno")}}
+{{#if composer}}
 {{#if (eq provider "postgres")}}
 import { appRoot, resolve } from "@prisma/composer";
 import { postgres } from "@prisma/composer-prisma-cloud/orm";
@@ -33,4 +33,4 @@ export default appRoot("{{projectName}}", ({ provision }) => {
   provision(app, { input: { databaseUrl } });
 });
 {{/if}}
-{{/unless}}
+{{/if}}

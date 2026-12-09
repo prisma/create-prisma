@@ -43,6 +43,7 @@ export const runComposerDeployEffect = Effect.fn("Deployment.runComposerDeploy")
   function* (options: {
     packageManager: PackageManager;
     projectDir: string;
+    env?: NodeJS.ProcessEnv;
     onStderrLine?: (line: string) => void;
   }) {
     const fs = yield* FileSystem.FileSystem;
@@ -57,6 +58,7 @@ export const runComposerDeployEffect = Effect.fn("Deployment.runComposerDeploy")
       packageManager: options.packageManager,
       projectDir: options.projectDir,
       args: ["deploy", ...(reportPath ? ["--report", reportPath] : [])],
+      ...(options.env ? { env: options.env } : {}),
       ...(options.onStderrLine ? { onStderrLine: options.onStderrLine } : {}),
     }).pipe(
       Effect.catchTag("PrismaCliCommandError", (error) =>

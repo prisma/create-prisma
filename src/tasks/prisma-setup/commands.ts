@@ -3,12 +3,13 @@ import { Effect, FileSystem, Schema } from "effect";
 import path from "node:path";
 
 import { getCreatePrismaSourceDir } from "../../templates/render-create-template";
-import type {
-  AuthoringStyle,
-  CreateTemplate,
-  DatabaseProvider,
-  PackageManager,
-  PrismaSetupCommandInput,
+import {
+  type AuthoringStyle,
+  type CreateTemplate,
+  type DatabaseProvider,
+  isServiceTemplate,
+  type PackageManager,
+  type PrismaSetupCommandInput,
 } from "../../types";
 import { PRISMA_PLATFORM_CLI_PACKAGE } from "../../constants/dependencies";
 import { CreateCancellationError } from "../../create-outcome";
@@ -130,8 +131,10 @@ const MigrationPlanResultSchema = Schema.Struct({
 });
 type MigrationPlanResult = typeof MigrationPlanResultSchema.Type;
 
-export const hasComposerModule = (context: Pick<PrismaSetupContext, "packageManager">) =>
-  context.packageManager !== "deno";
+export const hasComposerModule = (
+  context: Pick<PrismaSetupContext, "packageManager">,
+  template: CreateTemplate,
+) => context.packageManager !== "deno" && !isServiceTemplate(template);
 
 const withProductionRefAdvice = (
   error: PrismaCliCommandError | CommandExecutionError,
@@ -184,10 +187,13 @@ const setProductionMigrationRef = Effect.fn("PrismaSetup.setProductionRef")(func
 export const createBaselineMigration = Effect.fn("PrismaSetup.createBaseline")(function* (
   context: PrismaSetupContext,
   projectDir: string,
+  template: CreateTemplate,
 ) {
   const plan = yield* decodePrismaCommandResult(
     MigrationPlanResultSchema,
     yield* runPrismaCli(context, projectDir, ["migration", "plan", "--name", "init"]),
   );
-  if (hasComposerModule(context)) yield* setProductionMigrationRef(context, projectDir, plan);
+  if (hasComposerModule(context, template)) {
+    yield* setProductionMigrationRef(context, projectDir, plan);
+  }
 });

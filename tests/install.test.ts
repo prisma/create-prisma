@@ -20,6 +20,7 @@ import { ormPlatformPackages } from "../src/constants/db-packages";
 import { scaffoldCreateTemplate } from "../src/templates/render-create-template";
 import {
   getComposerScriptMap,
+  getServiceScriptMap,
   writeCreateTemplateDependencies,
   writePrismaDependencies,
   writeYarnPeerDependencies,
@@ -28,6 +29,7 @@ import {
   authoringStyles,
   createTemplates,
   databaseProviders,
+  isServiceTemplate,
   packageManagers,
   type PackageManager,
 } from "../src/types";
@@ -564,7 +566,8 @@ describe("generated templates", () => {
   });
 
   test("renders Composer into every supported combination", async () => {
-    for (const template of createTemplates) {
+    // Service templates have no Composer app; the next test covers them.
+    for (const template of createTemplates.filter((name) => !isServiceTemplate(name))) {
       for (const provider of databaseProviders) {
         for (const authoring of authoringStyles) {
           for (const packageManager of packageManagers) {
@@ -965,4 +968,74 @@ describe("generated templates", () => {
       }
     }
   }, 30_000);
+
+  test("renders hono-service as a Prisma Service app with no Composer", async () => {
+    for (const authoring of authoringStyles) {
+      for (const packageManager of packageManagers.filter((name) => name !== "deno")) {
+        const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-service-"));
+        try {
+          const template = "hono-service";
+          await scaffoldCreateTemplate({
+            projectDir,
+            projectName: "service-app",
+            template,
+            provider: "postgres",
+            authoring,
+            packageManager,
+          });
+          await writeCreateTemplateDependencies({ template, packageManager, projectDir });
+          await writePrismaDependencies("postgres", packageManager, authoring, projectDir, {
+            template,
+          });
+          await writeYarnPeerDependencies({ template, packageManager, projectDir });
+
+          for (const composerFile of ["module.ts", "service.ts", "src/prisma/composer.ts"]) {
+            expect(await pathExists(path.join(projectDir, composerFile))).toBe(false);
+          }
+          const prismaConfig = await readFile(path.join(projectDir, "prisma.config.ts"), "utf8");
+          expect(prismaConfig).toContain("orm: ormConfig({");
+          expect(prismaConfig).not.toContain("composer");
+          expect(prismaConfig).not.toContain("prismaCloud");
+
+          const packageJson = await readPackageJson(projectDir);
+          for (const name of ["@prisma/composer", "@prisma/composer-prisma-cloud", "alchemy"]) {
+            expect(packageJson.dependencies?.[name]).toBeUndefined();
+          }
+          expect(packageJson.dependencies?.hono).toBeDefined();
+          expect(packageJson.devDependencies?.["@prisma/dev"]).toBe(
+            dependencyVersionMap["@prisma/dev"],
+          );
+          expect(packageJson.devDependencies?.tsdown).toBe(dependencyVersionMap.tsdown);
+          expect(packageJson.scripts?.deploy).toBe("prisma deploy");
+          expect(packageJson.scripts?.build).toBe("tsdown");
+          expect(packageJson.scripts?.start).toBe("node dist/server.mjs");
+          expect(packageJson.scripts?.dev).toContain("src/dev.ts");
+          for (const script of ["composer:dev", "composer:deploy", "dev:composer"]) {
+            expect(packageJson.scripts?.[script]).toBeUndefined();
+          }
+
+          const dbSource = await readFile(path.join(projectDir, "src/prisma/db.ts"), "utf8");
+          expect(dbSource).not.toContain("service.ts");
+          expect(dbSource).toContain("const databaseUrl = process.env.DATABASE_URL;");
+          expect(dbSource).toContain("postgres({ contract, url: databaseUrl })");
+          const devSource = await readFile(path.join(projectDir, "src/dev.ts"), "utf8");
+          expect(devSource).toContain('name: "service-app"');
+          expect(devSource).toContain('persistenceMode: "stateful"');
+          expect(devSource).toContain('spawn("prisma", ["db", "migrate", "--no-advance-ref"]');
+          expect(await readFile(path.join(projectDir, "tsdown.config.ts"), "utf8")).toContain(
+            'entry: { server: "src/index.ts" }',
+          );
+          const readme = await readFile(path.join(projectDir, "README.md"), "utf8");
+          expect(readme).toContain("deployed to Prisma Compute as one Service");
+          expect(readme).not.toContain("module.ts");
+        } finally {
+          await rm(projectDir, { recursive: true, force: true });
+        }
+      }
+    }
+  }, 30_000);
+
+  test("Service apps deploy with prisma deploy, which builds them itself", () => {
+    expect(getServiceScriptMap()).toEqual({ deploy: "prisma deploy" });
+  });
 });

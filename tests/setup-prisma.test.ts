@@ -447,7 +447,7 @@ describe("createBaselineMigration", () => {
         return Effect.succeed({ ...respond(spec.args), stderr: "" });
       };
       const outcome = await applicationRuntime.runPromise(
-        createBaselineMigration(context, projectDir).pipe(
+        createBaselineMigration(context, projectDir, "minimal").pipe(
           Effect.provideService(CommandRunner, {
             run,
             runChecked: () => Effect.die("Expected structured Prisma execution"),
@@ -567,6 +567,32 @@ describe("collectPrismaSetupContext", () => {
       );
 
       expect(context?.shouldDeploy).toBe(false);
+    });
+  });
+
+  test("a Service template uses PostgreSQL without asking", async () => {
+    await withTempProject(async (projectDir) => {
+      const context = await collectPrismaSetupContext(
+        { json: true, packageManager: "npm", deploy: false },
+        { projectDir, template: "hono-service" },
+      );
+      expect(context?.databaseProvider).toBe("postgres");
+    });
+  });
+
+  test("a Service template refuses MongoDB, because its deploy provisions Prisma Postgres", async () => {
+    await withTempProject(async (projectDir) => {
+      await expect(
+        collectPrismaSetupContext(
+          { json: true, packageManager: "npm", provider: "mongo", deploy: false },
+          { projectDir, template: "hono-service" },
+        ),
+      ).rejects.toMatchObject({
+        stage: "collect_context",
+        reason: "unsupported_configuration",
+        message:
+          "The hono-service template requires PostgreSQL: its deploy provisions Prisma Postgres.",
+      });
     });
   });
 

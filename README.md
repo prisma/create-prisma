@@ -4,7 +4,7 @@ Create a Prisma 8 app with Prisma Composer built in.
 
 ## Supported versions
 
-create-prisma supports exactly what Prisma ORM supports: Node.js 22.18 or newer on the 22 line, 24.11 or newer on the 24 line, or 26 and newer (`^22.18.0 || ^24.11.0 || >=26.0.0`). create-prisma refuses unsupported Node.js versions before it writes any files, and the generated minimal, hono, elysia, nest and turborepo projects declare the same range in `engines.node`. The next, svelte, astro and tanstack-start templates declare no `engines` field.
+create-prisma supports exactly what Prisma ORM supports: Node.js 22.18 or newer on the 22 line, 24.11 or newer on the 24 line, or 26 and newer (`^22.18.0 || ^24.11.0 || >=26.0.0`). create-prisma refuses unsupported Node.js versions before it writes any files, and the generated minimal, hono, hono-service, elysia, nest and turborepo projects declare the same range in `engines.node`. The next, svelte, astro and tanstack-start templates declare no `engines` field.
 
 Each supported Node.js release works with the npm it ships, including npm 10 on Node.js 22. pnpm, Yarn 4.10 or newer, Bun and Deno (local minimal PostgreSQL apps only, see below) are also supported. Yarn 1 is not supported. When create-prisma runs on Bun or Deno instead of Node.js, it skips the Node.js check. `bunx create-prisma` runs it on Bun, even though `bunx` would otherwise start it with the installed Node.js.
 
@@ -60,6 +60,7 @@ workspace. Choosing another workspace also updates the Prisma CLI's active works
 - `astro`
 - `nuxt`
 - `tanstack-start`
+- `hono-service` (Hono without Prisma Composer, see below)
 
 PostgreSQL and MongoDB are supported with PSL or TypeScript contract authoring. For supported package managers, see [Supported versions](#supported-versions).
 
@@ -72,6 +73,21 @@ deno run -A --minimum-dependency-age=0 npm:create-prisma@latest my-deno-app --te
 Deno 2.9 blocks packages published within the previous 24 hours by default. The explicit
 dependency-age flag ensures a newly published `create-prisma` release is selected instead of an
 older cached version. Prisma Compute does not support Deno deployments yet.
+
+### Hono as a Prisma Service
+
+`hono-service` is a Hono app with no Prisma Composer app: no `module.ts`, no `service.ts` and no
+`@prisma/composer` packages. When `prisma.config.ts` has no Composer section, `prisma deploy`
+deploys the folder as one Service. It installs from the lockfile, runs the `build` script, starts
+the `start` script, and the app listens on `PORT`.
+
+A Service deploy provisions nothing, so with `--deploy` create-prisma prepares Prisma Cloud first:
+it creates the project in `us-east-1`, creates its Prisma Postgres database, applies the committed
+migrations to it, and stores its connection string as the production `DATABASE_URL`. Then it runs
+`prisma deploy`. The template requires PostgreSQL.
+
+Locally, the `dev` script starts a Prisma Postgres with `@prisma/dev`, keeps its data between runs
+and applies the migrations before starting the app. Set `DATABASE_URL` to use another database.
 
 ## Options
 

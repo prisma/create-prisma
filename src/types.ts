@@ -17,7 +17,14 @@ export const createTemplates = [
   "astro",
   "nuxt",
   "tanstack-start",
+  "hono-service",
 ] as const;
+
+// Templates that `prisma deploy` deploys as one Service, with no Composer app.
+export const serviceTemplates: readonly CreateTemplate[] = ["hono-service"];
+
+export const isServiceTemplate = (template: CreateTemplate | undefined): boolean =>
+  template !== undefined && serviceTemplates.includes(template);
 
 export const DatabaseProviderInputSchema = Schema.Literals(databaseProviderInputs);
 export const DatabaseProviderSchema = Schema.Literals(databaseProviders);

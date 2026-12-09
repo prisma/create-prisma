@@ -11,7 +11,13 @@ import {
 } from "../constants/dependencies";
 import { getDbPackages, getOrmPlatformPackages } from "../constants/db-packages";
 import { applicationRuntime } from "../runtime";
-import type { AuthoringStyle, CreateTemplate, DatabaseProvider, PackageManager } from "../types";
+import {
+  type AuthoringStyle,
+  type CreateTemplate,
+  type DatabaseProvider,
+  isServiceTemplate,
+  type PackageManager,
+} from "../types";
 import { getInstallArgs, getRunScriptCommand } from "../utils/package-manager";
 import { runSetupCommand } from "../utils/run-command";
 
@@ -72,6 +78,12 @@ export function getComposerScriptMap(packageManager: PackageManager): Record<str
     deploy: `${getRunScriptCommand(packageManager, "build")} && ${getRunScriptCommand(packageManager, "composer:deploy")}`,
     "dev:composer": `${getRunScriptCommand(packageManager, "build")} && ${getRunScriptCommand(packageManager, "composer:dev")}`,
   };
+}
+
+// `prisma deploy` runs the app's own install and build scripts in Service mode,
+// so the deploy script does not build first.
+export function getServiceScriptMap(): Record<string, string> {
+  return { deploy: "prisma deploy" };
 }
 
 const unique = (items: string[]) => [...new Set(items)];
@@ -216,7 +228,9 @@ export const writeCreateTemplateDependenciesEffect = Effect.fn("Dependencies.wri
         customDependencies: target.customDependencies,
         scripts:
           target.packageJsonPath === "package.json"
-            ? getComposerScriptMap(opts.packageManager)
+            ? isServiceTemplate(opts.template)
+              ? getServiceScriptMap()
+              : getComposerScriptMap(opts.packageManager)
             : undefined,
         projectDir: path.join(projectDir, path.dirname(target.packageJsonPath)),
       });

@@ -24,6 +24,7 @@ import {
 import { runComposerDeployEffect } from "./composer/deploy-report";
 import { decodePrismaCommandResult } from "./prisma-cli";
 import { ensureProjectNameAvailable, getProjectDetails } from "./composer/projects";
+import { provisionServiceDatabaseEffect, SERVICE_REGION } from "./service/provision";
 
 export type ComposerDeployExecutionResult =
   | { ok: true; deployment: ComposerDeployResult }
@@ -38,6 +39,12 @@ export type ComposerDeployExecutionResult =
 
 type DeployOptions = {
   appName: string;
+  /**
+   * composer: build, then `prisma deploy` converges the Composer app, which provisions its database.
+   * service: no Composer app. Create the project and its Prisma Postgres database, migrate it,
+   * set DATABASE_URL, then `prisma deploy` builds and deploys the folder as one Service.
+   */
+  mode?: "composer" | "service";
   packageManager: PackageManager;
   projectDir: string;
   shouldPromptForWorkspace: boolean;
@@ -120,23 +127,37 @@ export const deployNewProjectWithComposerEffect = Effect.fn("Deployment.deploy")
       "project_lookup_failed",
     );
 
-    yield* Effect.sync(() => {
-      showProgress("Building for deployment...");
-      if (options.verbose) log.step("Building for deployment.", { output });
-    });
-    const build = getRunScriptArgs(options.packageManager, "build");
-    yield* atCreateStage(
-      runSetupCommand({
-        command: build.command,
-        args: build.args,
-        cwd: options.projectDir,
-        env: process.env,
-        verbose: options.verbose,
-        json: options.json === true,
-      }),
-      "build",
-      "build_failed",
-    );
+    const service = options.mode === "service";
+    if (service) {
+      yield* provisionServiceDatabaseEffect({
+        appName: options.appName,
+        packageManager: options.packageManager,
+        projectDir: options.projectDir,
+        step: (message) =>
+          Effect.sync(() => {
+            showProgress(`${message}...`);
+            if (options.verbose) log.step(`${message}.`, { output });
+          }),
+      });
+    } else {
+      yield* Effect.sync(() => {
+        showProgress("Building for deployment...");
+        if (options.verbose) log.step("Building for deployment.", { output });
+      });
+      const build = getRunScriptArgs(options.packageManager, "build");
+      yield* atCreateStage(
+        runSetupCommand({
+          command: build.command,
+          args: build.args,
+          cwd: options.projectDir,
+          env: process.env,
+          verbose: options.verbose,
+          json: options.json === true,
+        }),
+        "build",
+        "build_failed",
+      );
+    }
 
     const deployCommand = getLocalPackageBinaryCommand(options.packageManager, "prisma", [
       "deploy",
@@ -149,23 +170,26 @@ export const deployNewProjectWithComposerEffect = Effect.fn("Deployment.deploy")
         deploymentLog.message(`$ ${deployCommand}`);
       }
     });
+    const deployStage = service ? "service_deploy" : "composer_deploy";
+    const deployFailure = service ? "service_deploy_failed" : "composer_deploy_failed";
     const rawDeployment = yield* atCreateStage(
       runComposerDeployEffect({
         packageManager: options.packageManager,
         projectDir: options.projectDir,
+        ...(service ? { env: { ...process.env, PRISMA_REGION: SERVICE_REGION } } : {}),
         onStderrLine: (line) => {
           const redacted = redactSecrets(line);
           if (options.verbose) output.write(`${redacted}\n`);
           else deploymentLog?.message(redacted);
         },
       }),
-      "composer_deploy",
-      "composer_deploy_failed",
+      deployStage,
+      deployFailure,
     );
     const deploymentResult = yield* atCreateStage(
       decodePrismaCommandResult(ComposerDeployCommandResultSchema, rawDeployment),
-      "composer_deploy",
-      "composer_deploy_failed",
+      deployStage,
+      deployFailure,
     );
     const deployment = parseComposerDeployResult(deploymentResult);
     const appName = deployment?.appName ?? options.appName;

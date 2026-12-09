@@ -8,6 +8,7 @@ import {
   type AuthoringStyle,
   type CreateTemplate,
   type DatabaseProvider,
+  isServiceTemplate,
   type PackageManager,
 } from "../types";
 import {
@@ -32,6 +33,8 @@ type CreateTemplateContext = {
   packageManagerManifest: string | null;
   skillAgents: readonly AgentSkillTarget[];
   tsdownEntry: string | null;
+  /** Whether the app is a Composer app; Deno apps and Service templates are not. */
+  composer: boolean;
 };
 
 export type ScaffoldCreateTemplateOptions = {
@@ -50,6 +53,7 @@ export type ScaffoldCreateTemplateOptions = {
 const tsdownEntries: Partial<Record<CreateTemplate, string>> = {
   minimal: "src/index.ts",
   hono: "src/index.ts",
+  "hono-service": "src/index.ts",
   elysia: "src/index.ts",
   nest: "src/main.ts",
   turborepo: "src/index.ts",
@@ -66,6 +70,7 @@ function createTemplateContext(options: ScaffoldCreateTemplateOptions): CreateTe
       getPackageManagerManifestValue(options.packageManager, options.packageManagerVersion) ?? null,
     skillAgents: options.skillAgents ?? agentSkillTargets,
     tsdownEntry: tsdownEntries[options.template] ?? null,
+    composer: options.packageManager !== "deno" && !isServiceTemplate(options.template),
   };
 }
 

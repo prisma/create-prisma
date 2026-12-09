@@ -14,7 +14,7 @@ if (!databaseUrl) {
 }
 
 export const db = postgres({ contract, url: databaseUrl });
-{{else}}
+{{else if composer}}
 import "temporal-polyfill/global";
 
 import service from "{{#if (eq template "turborepo")}}../../../service.ts{{else}}../../service.ts{{/if}}";
@@ -36,6 +36,22 @@ export const db =
   (process.env.DATABASE_URL
     ? postgres({ contract, url: process.env.DATABASE_URL })
     : postgres({ contract }));
+{{else}}
+import "temporal-polyfill/global";
+
+import type { Contract } from "./{{#if (eq authoring "typescript")}}generated/{{/if}}contract.d.ts";
+import contractJson from "./{{#if (eq authoring "typescript")}}generated/{{/if}}contract.json" with { type: "json" };
+
+export const contract = contractFromJson<Contract>(contractJson);
+
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error(
+    "DATABASE_URL is not set. Start the app with the dev script, which starts a local Prisma Postgres, or set DATABASE_URL.",
+  );
+}
+
+export const db = postgres({ contract, url: databaseUrl });
 {{/if}}
 {{else}}
 import "temporal-polyfill/global";

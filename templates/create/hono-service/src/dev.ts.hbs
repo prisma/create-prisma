@@ -1,0 +1,28 @@
+// Development entry. Without DATABASE_URL, it starts a local Prisma Postgres
+// that keeps its data between runs, applies the committed migrations to it,
+// and then starts the app. Production runs src/index.ts directly.
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+
+import { startPrismaDevServer } from "@prisma/dev";
+
+if (!process.env.DATABASE_URL) {
+  const server = await startPrismaDevServer({
+    name: "{{projectName}}",
+    persistenceMode: "stateful",
+  });
+  process.env.DATABASE_URL = server.database.connectionString;
+
+  // The database runs in this process, so the migration runs without blocking it.
+  const migrate = spawn("prisma", ["db", "migrate", "--no-advance-ref"], {
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
+  const [exitCode] = await once(migrate, "exit");
+  if (exitCode !== 0) {
+    await server.close();
+    process.exit(typeof exitCode === "number" ? exitCode : 1);
+  }
+}
+
+await import("./index.ts");
