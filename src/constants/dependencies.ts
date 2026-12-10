@@ -4,17 +4,17 @@ import { ormPlatformPackages } from "./db-packages";
 export const dependencyVersionMap = {
   "@astrojs/node": "^11.1.9",
   "@elysia/node": "^1.4.6",
-  "@prisma/composer": "0.41.2",
-  "@prisma/composer-prisma-cloud": "0.41.2",
+  "@prisma/composer": "0.42.0",
+  "@prisma/composer-prisma-cloud": "0.42.0",
   // Yarn apps list it as a dev dependency, because Yarn does not install peer
   // dependencies. Must match the version the prisma CLI depends on;
   // `bun run check:pins` verifies that.
   "@prisma/cli-engine": "0.10.4",
-  "@prisma/dev": "0.25.2",
+  "@prisma/dev": "0.27.0",
   // Yarn apps list it as a dev dependency, as the CLI engine's peer. Must match the
   // version the prisma CLI depends on, so the CLI and the engine share one copy;
   // `bun run check:pins` verifies that.
-  "@prisma/management-api-sdk": "1.101.0",
+  "@prisma/management-api-sdk": "1.110.0",
   "@prisma/orm-family-mongo": "8.0.0-rc.28",
   "@prisma/orm-family-sql": "8.0.0-rc.28",
   "@prisma/orm-framework": "8.0.0-rc.28",
@@ -36,16 +36,16 @@ export const dependencyVersionMap = {
   dotenv: "^18.0.9",
   effect: "4.1.4",
   mongodb: "^7.7.0",
-  "mongodb-memory-server": "^11.3.0",
+  "mongodb-memory-server": "^12.0.0",
   nitro: "^3.0.261103-rc",
   pg: "^8.22.0",
   // Must match the @prisma/composer-cli version this prisma release depends on.
   // `bun run check:pins` verifies that against the Composer pins above.
-  prisma: "8.0.0-rc.39",
+  prisma: "8.0.0-rc.42",
   // Node 22 and 24, and Node 26 builds without Temporal, need it for Temporal-backed date fields.
   "temporal-polyfill": "^1.0.8",
   tsdown: "^0.23.1",
-  turbo: "2.11.13",
+  turbo: "2.11.14",
   tsx: "^4.23.15",
   typescript: "^6.0.3",
 } as const;

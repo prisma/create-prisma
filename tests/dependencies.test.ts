@@ -11,12 +11,12 @@ describe("Prisma 8 dependency versions", () => {
     expect(getDependencyVersion("@prisma/orm-postgres")).toBe("8.0.0-rc.28");
     expect(getDependencyVersion("@prisma/orm-mongo")).toBe("8.0.0-rc.28");
     expect(getDependencyVersion("@prisma/orm-target-postgres")).toBe("8.0.0-rc.28");
-    expect(getDependencyVersion("@prisma/composer")).toBe("0.41.2");
-    expect(getDependencyVersion("@prisma/composer-prisma-cloud")).toBe("0.41.2");
-    expect(getDependencyVersion("prisma")).toBe("8.0.0-rc.39");
+    expect(getDependencyVersion("@prisma/composer")).toBe("0.42.0");
+    expect(getDependencyVersion("@prisma/composer-prisma-cloud")).toBe("0.42.0");
+    expect(getDependencyVersion("prisma")).toBe("8.0.0-rc.42");
     expect(getDependencyVersion("alchemy")).toBe("2.0.0-beta.87");
     expect(getDependencyVersion("effect")).toBe("4.1.4");
-    expect(getDependencyVersion("turbo")).toBe("2.11.13");
+    expect(getDependencyVersion("turbo")).toBe("2.11.14");
     expect(getDependencyVersion("typescript")).toBe("^6.0.3");
   });
 
