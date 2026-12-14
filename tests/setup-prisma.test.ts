@@ -18,6 +18,9 @@ import {
   runPrismaInit,
 } from "../src/tasks/prisma-setup/commands";
 import { runPrismaJsonCommandEffect } from "../src/tasks/prisma-cli";
+import { deploymentPromptNote } from "../src/tasks/prisma-setup/context";
+import { buildNextSteps } from "../src/tasks/prisma-setup/presentation";
+import type { PrismaSetupContext } from "../src/tasks/prisma-setup/types";
 import { collectPrismaSetupContext } from "../src/tasks/setup-prisma";
 
 async function withTempProject<T>(run: (projectDir: string) => Promise<T>): Promise<T> {
@@ -661,5 +664,42 @@ describe("collectPrismaSetupContext", () => {
       );
       expect(context?.databaseProvider).toBe("mongo");
     });
+  });
+});
+
+describe("deployment offer", () => {
+  const setupContext = (overrides: Partial<PrismaSetupContext>): PrismaSetupContext => ({
+    projectDir: "/tmp/app",
+    verbose: false,
+    json: false,
+    output: process.stdout,
+    databaseProvider: "postgres",
+    authoring: "psl",
+    packageManager: "npm",
+    skillAgents: [],
+    shouldDeploy: false,
+    shouldPromptForWorkspace: true,
+    ...overrides,
+  });
+  const deployStep = (context: PrismaSetupContext) =>
+    buildNextSteps(context, {}).find((step) => step.command === "npm run deploy");
+
+  test("explains what deploying a PostgreSQL app creates", () => {
+    expect(deploymentPromptNote("postgres")).toBe(
+      "Deploying creates a hosted Prisma Postgres database and puts your app live on Prisma Compute. Needs a Prisma account; you'll sign in if you aren't already.",
+    );
+    expect(deploymentPromptNote("mongo")).not.toContain("Prisma Postgres");
+  });
+
+  test("the deploy next step names the database it creates when the app is not deployed yet", () => {
+    expect(deployStep(setupContext({}))?.description).toBe(
+      "Build the app, create its hosted Prisma Postgres database, and deploy it to Prisma Compute.",
+    );
+    expect(deployStep(setupContext({ shouldDeploy: true }))?.description).toBe(
+      "Build and deploy the app with Prisma Composer.",
+    );
+    expect(deployStep(setupContext({ databaseProvider: "mongo" }))?.description).toBe(
+      "Build and deploy the app with Prisma Composer.",
+    );
   });
 });

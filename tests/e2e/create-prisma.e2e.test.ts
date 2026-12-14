@@ -494,7 +494,8 @@ describe("create-prisma e2e", () => {
           },
           {
             command: "bun run deploy",
-            description: "Build and deploy the app with Prisma Composer.",
+            description:
+              "Build the app, create its hosted Prisma Postgres database, and deploy it to Prisma Compute.",
           },
         ],
       });

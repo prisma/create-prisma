@@ -56,7 +56,10 @@ export function buildNextSteps(
   }
   nextSteps.push({
     command: getRunScriptCommand(context.packageManager, "deploy"),
-    description: "Build and deploy the app with Prisma Composer.",
+    description:
+      context.databaseProvider === "postgres" && !context.shouldDeploy
+        ? "Build the app, create its hosted Prisma Postgres database, and deploy it to Prisma Compute."
+        : "Build and deploy the app with Prisma Composer.",
   });
   return nextSteps;
 }
