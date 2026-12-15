@@ -134,7 +134,7 @@ export const addPackageDependencyEffect = Effect.fn("Dependencies.add")(function
 
 export const writePrismaDependenciesEffect = Effect.fn("Dependencies.writePrisma")(function* (
   provider: DatabaseProvider,
-  packageManager: PackageManager,
+  _packageManager: PackageManager,
   _authoring: AuthoringStyle,
   projectDir = process.cwd(),
   options: { skillsSync?: boolean; template?: CreateTemplate } = {},

@@ -32,9 +32,9 @@ function isAtLeast(current: Version, minimum: Version): boolean {
 }
 
 export function runsOnNode(
-  versions: Partial<Record<"node" | "bun", string>> = process.versions,
+  versions: Partial<Record<"node" | "bun" | "deno", string>> = process.versions,
 ): boolean {
-  return versions.bun === undefined;
+  return versions.bun === undefined && versions.deno === undefined;
 }
 
 export function supportsPrisma(nodeVersion = process.versions.node): boolean {
@@ -55,7 +55,7 @@ export function getUnsupportedNodeMessage(nodeVersion = process.versions.node): 
 
 export function shouldRelaunchOnBun(
   env: NodeJS.ProcessEnv = process.env,
-  versions: Partial<Record<"node" | "bun", string>> = process.versions,
+  versions: Partial<Record<"node" | "bun" | "deno", string>> = process.versions,
 ): boolean {
   return runsOnNode(versions) && env.npm_config_user_agent?.startsWith("bun/") === true;
 }
