@@ -8,7 +8,7 @@ import {
   scaffoldCreatePackageManagerTemplatesEffect,
   scaffoldCreateSharedTemplatesEffect,
 } from "../templates/render-create-template";
-import type { CreateTemplate, PrismaSetupCommandInput } from "../types";
+import type { PrismaSetupCommandInput } from "../types";
 import { getErrorMessage } from "../utils/errors";
 import { getInstallCommand } from "../utils/package-manager";
 import { atCreateStage } from "../workflow/failure";
@@ -22,7 +22,6 @@ import {
 } from "./install";
 import {
   createBaselineMigration,
-  hasComposerModule,
   initializeAgentSkills,
   runPrismaCli,
   runPrismaInit,
@@ -33,12 +32,7 @@ import {
   ensureGitignoreEntry,
   ensureMongoEnvironment,
 } from "./prisma-setup/project-files";
-import {
-  buildNextSteps,
-  formatNextSteps,
-  formatProjectSummary,
-  showsComposerDevStep,
-} from "./prisma-setup/presentation";
+import { buildNextSteps, formatNextSteps, formatProjectSummary } from "./prisma-setup/presentation";
 import type {
   PrismaSetupContext,
   PrismaSetupRunOptions,
@@ -128,10 +122,8 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
         });
         yield* ensureComposerTypeScriptOptions(projectDir);
         if (context.databaseProvider === "mongo") yield* ensureMongoEnvironment(projectDir);
-        if (hasComposerModule(context)) {
-          yield* ensureGitignoreEntry(projectDir, "/.alchemy");
-          yield* ensureGitignoreEntry(projectDir, "/.prisma-composer");
-        }
+        yield* ensureGitignoreEntry(projectDir, "/.alchemy");
+        yield* ensureGitignoreEntry(projectDir, "/.prisma-composer");
       }),
       "configure_project",
       "project_configuration_failed",
@@ -227,7 +219,7 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
     gitInitialization?.status === "skipped"
       ? [`Could not initialize Git repository: ${gitInitialization.reason}`]
       : [];
-  if (showsComposerDevStep(context, options)) {
+  if (options.includeDevNextStep) {
     const bunWarning = yield* getComposerDevBunWarningEffect(projectDir, context.packageManager);
     if (bunWarning) {
       warnings.push(bunWarning);
@@ -259,7 +251,7 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
 
 export function collectPrismaSetupContext(
   input: PrismaSetupCommandInput,
-  options: { projectDir?: string; template?: CreateTemplate } = {},
+  options: { projectDir?: string } = {},
 ): Promise<PrismaSetupContext> {
   return applicationRuntime.runPromise(collectPrismaSetupContextEffect(input, options));
 }

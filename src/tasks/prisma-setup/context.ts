@@ -13,7 +13,6 @@ import {
   parseAgentSkillSelection,
   type AgentSkillTarget,
   type AuthoringStyle,
-  type CreateTemplate,
   type DatabaseProvider,
   type PackageManager,
   type PrismaSetupCommandInput,
@@ -84,7 +83,6 @@ const packageManagerHint = (option: PackageManager, detected: PackageManager) =>
     pnpm: "Fast, disk-efficient package manager",
     yarn: "Yarn package manager",
     bun: "Fast runtime and package manager",
-    deno: "Deno runtime (minimal PostgreSQL apps)",
   } satisfies Record<PackageManager, string>;
   return option === detected ? `Detected; ${hints[option]}` : hints[option];
 };
@@ -155,7 +153,7 @@ const promptForDeployment = Effect.fn("Prompts.deployment")(function* (output: W
 
 export const collectPrismaSetupContextEffect = Effect.fn("PrismaSetup.collectContext")(function* (
   input: PrismaSetupCommandInput,
-  options: { projectDir?: string; template?: CreateTemplate } = {},
+  options: { projectDir?: string } = {},
 ) {
   const projectDir = path.resolve(options.projectDir ?? process.cwd());
   const { json, output, useDefaults } = resolveExecutionSettings(input);
@@ -175,37 +173,10 @@ export const collectPrismaSetupContextEffect = Effect.fn("PrismaSetup.collectCon
       ? detectedPackageManager
       : yield* promptForPackageManager(detectedPackageManager, output));
 
-  if (packageManager === "deno" && databaseProvider !== "postgres") {
-    return yield* new CreateFailure({
-      stage: "collect_context",
-      reason: "unsupported_configuration",
-      message: "Deno support currently requires PostgreSQL.",
-    });
-  }
-  if (packageManager === "deno" && options.template && options.template !== "minimal") {
-    return yield* new CreateFailure({
-      stage: "collect_context",
-      reason: "unsupported_configuration",
-      message: "Deno support currently requires the minimal template.",
-    });
-  }
-  if (packageManager === "deno" && input.deploy === true) {
-    return yield* new CreateFailure({
-      stage: "collect_context",
-      reason: "unsupported_configuration",
-      message: "Prisma Compute does not support Deno deployments yet. Use --no-deploy.",
-    });
-  }
-
   const skillAgents: readonly AgentSkillTarget[] =
-    packageManager === "deno"
-      ? []
-      : (requestedSkillAgents ??
-        (useDefaults ? agentSkillTargets : yield* promptForAgentSkills(output)));
+    requestedSkillAgents ?? (useDefaults ? agentSkillTargets : yield* promptForAgentSkills(output));
   const shouldDeploy =
-    packageManager === "deno"
-      ? false
-      : (input.deploy ?? (json ? true : useDefaults ? false : yield* promptForDeployment(output)));
+    input.deploy ?? (json ? true : useDefaults ? false : yield* promptForDeployment(output));
   return {
     projectDir,
     verbose: input.verbose === true,

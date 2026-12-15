@@ -7,7 +7,6 @@ import {
   getCreateTemplateDependencies,
   getDependencyVersion,
   getMissingYarnPeerDependencies,
-  PRISMA_DENO_CLI_PACKAGE,
 } from "../constants/dependencies";
 import { getDbPackages, getOrmPlatformPackages } from "../constants/db-packages";
 import { applicationRuntime } from "../runtime";
@@ -24,31 +23,7 @@ type PackageJson = {
   [key: string]: unknown;
 };
 
-function getPrismaScriptMap(
-  packageManager: PackageManager,
-  skillsSync: boolean,
-): Record<string, string> {
-  if (packageManager === "deno") {
-    const prismaCommand = (needsDatabase: boolean, ...args: string[]) =>
-      [
-        "deno run -A",
-        ...(needsDatabase ? ["--env-file=.env"] : []),
-        `npm:${PRISMA_DENO_CLI_PACKAGE}`,
-        ...args,
-      ].join(" ");
-
-    return {
-      "contract:emit": prismaCommand(false, "contract", "emit"),
-      "db:init": prismaCommand(true, "db", "init"),
-      "db:update": prismaCommand(true, "db", "update"),
-      "db:verify": prismaCommand(true, "db", "verify"),
-      "migration:plan": prismaCommand(true, "migration", "plan"),
-      migrate: prismaCommand(true, "db", "migrate"),
-      "migration:status": prismaCommand(true, "migration", "status"),
-      "migration:show": prismaCommand(true, "migration", "show"),
-    };
-  }
-
+function getPrismaScriptMap(skillsSync: boolean): Record<string, string> {
   const prismaCommand = (...args: string[]) => ["prisma", ...args].join(" ");
   return {
     "contract:emit": prismaCommand("contract", "emit"),
@@ -64,7 +39,6 @@ function getPrismaScriptMap(
 }
 
 export function getComposerScriptMap(packageManager: PackageManager): Record<string, string> {
-  if (packageManager === "deno") return {};
   const composerCommand = (subcommand: "dev" | "deploy") => ["prisma", subcommand].join(" ");
   return {
     "composer:dev": composerCommand("dev"),
@@ -165,15 +139,11 @@ export const writePrismaDependenciesEffect = Effect.fn("Dependencies.writePrisma
   projectDir = process.cwd(),
   options: { skillsSync?: boolean; template?: CreateTemplate } = {},
 ) {
-  const ormPackages =
-    packageManager === "deno"
-      ? [getDbPackages(provider)]
-      : [getDbPackages(provider), ...getOrmPlatformPackages(provider)];
-  const databaseDependencies = [...ormPackages];
+  const ormPackages = [getDbPackages(provider), ...getOrmPlatformPackages(provider)];
+  const databaseDependencies = [...ormPackages, "temporal-polyfill"];
   const databaseDevDependencies: string[] = [];
   const devDependencies = ["@types/node", "prisma"];
-  if (packageManager !== "deno") databaseDependencies.push("temporal-polyfill");
-  if (provider === "postgres" && packageManager !== "deno") {
+  if (provider === "postgres") {
     databaseDependencies.push("pg");
     databaseDevDependencies.push("@types/pg");
     devDependencies.push("@prisma/dev");
@@ -183,12 +153,11 @@ export const writePrismaDependenciesEffect = Effect.fn("Dependencies.writePrisma
     options.template === "turborepo"
       ? [...ormPackages, ...(provider === "mongo" ? ["arktype"] : [])]
       : [...databaseDependencies];
-  if (packageManager === "deno") dependencies.push("dotenv");
   const turborepo = options.template === "turborepo";
   yield* addPackageDependencyEffect({
     dependencies,
     devDependencies: turborepo ? devDependencies : [...devDependencies, ...databaseDevDependencies],
-    scripts: getPrismaScriptMap(packageManager, options.skillsSync ?? true),
+    scripts: getPrismaScriptMap(options.skillsSync ?? true),
     projectDir,
   });
   if (turborepo) {
@@ -207,8 +176,6 @@ export const writeCreateTemplateDependenciesEffect = Effect.fn("Dependencies.wri
     projectDir?: string;
   }) {
     const projectDir = opts.projectDir ?? process.cwd();
-    if (opts.packageManager === "deno") return;
-
     for (const target of getCreateTemplateDependencies(opts.template, opts.packageManager)) {
       yield* addPackageDependencyEffect({
         dependencies: target.dependencies,

@@ -3,8 +3,6 @@ import { Effect } from "effect";
 
 import { CommandExecutionError, CommandRunner } from "../src/services/command-runner";
 import { getComposerDevBunWarningEffect } from "../src/tasks/composer/dev-bun";
-import { showsComposerDevStep } from "../src/tasks/prisma-setup/presentation";
-import type { PrismaSetupContext } from "../src/tasks/prisma-setup/types";
 
 function warningWith(run: CommandRunner["Service"]["run"]) {
   return Effect.runPromise(
@@ -75,11 +73,3 @@ test("stays silent when Bun's version cannot be read", async () => {
 test("gives up when bun --version hangs", async () => {
   expect(await warningWith(() => Effect.never)).toBeUndefined();
 }, 10_000);
-
-test("checks Bun only when the next steps include Composer dev", () => {
-  const context = (packageManager: PrismaSetupContext["packageManager"]) =>
-    ({ packageManager }) as PrismaSetupContext;
-  expect(showsComposerDevStep(context("npm"), { includeDevNextStep: true })).toBe(true);
-  expect(showsComposerDevStep(context("npm"), {})).toBe(false);
-  expect(showsComposerDevStep(context("deno"), { includeDevNextStep: true })).toBe(false);
-});

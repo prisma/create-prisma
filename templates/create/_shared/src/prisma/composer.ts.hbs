@@ -1,4 +1,3 @@
-{{#unless (eq packageManager "deno")}}
 {{#if (eq provider "postgres")}}
 import { dataContract } from "@prisma/composer-prisma-cloud/orm";
 
@@ -7,4 +6,3 @@ import contractJson from "./{{#if (eq authoring "typescript")}}generated/{{/if}}
 
 export const appContract = dataContract<Contract>(contractJson);
 {{/if}}
-{{/unless}}

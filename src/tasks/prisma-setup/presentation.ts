@@ -36,13 +36,6 @@ export function formatProjectSummary(options: {
   return lines.join("\n");
 }
 
-export function showsComposerDevStep(
-  context: PrismaSetupContext,
-  options: PrismaSetupRunOptions,
-): boolean {
-  return options.includeDevNextStep === true && context.packageManager !== "deno";
-}
-
 export function buildNextSteps(
   context: PrismaSetupContext,
   options: PrismaSetupRunOptions,
@@ -55,22 +48,15 @@ export function buildNextSteps(
         "The app reads this secret when it starts. Set it in your shell for local runs and on Prisma Cloud before deploying.",
     });
   }
-  if (showsComposerDevStep(context, options)) {
+  if (options.includeDevNextStep) {
     nextSteps.push({
       command: getRunScriptCommand(context.packageManager, "dev:composer"),
       description: "Build and start the app with Prisma Composer locally.",
     });
-  } else if (options.includeDevNextStep) {
-    nextSteps.push({
-      command: getRunScriptCommand(context.packageManager, "dev"),
-      description: "Start the Deno app after setting DATABASE_URL in .env.",
-    });
   }
-  if (context.packageManager !== "deno") {
-    nextSteps.push({
-      command: getRunScriptCommand(context.packageManager, "deploy"),
-      description: "Build and deploy the app with Prisma Composer.",
-    });
-  }
+  nextSteps.push({
+    command: getRunScriptCommand(context.packageManager, "deploy"),
+    description: "Build and deploy the app with Prisma Composer.",
+  });
   return nextSteps;
 }
