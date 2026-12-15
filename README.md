@@ -35,6 +35,9 @@ The deployment prompt is:
 Deploy to Prisma now?
 ```
 
+For a PostgreSQL app, deploying creates a Prisma Postgres database and deploys the app to Prisma
+Compute. You need a Prisma account; the CLI asks you to sign in if you haven't.
+
 Choose no to deploy later with the generated `deploy` script.
 
 New apps explicitly use `us-east-1` in the Composer section of `prisma.config.ts`. Change the
