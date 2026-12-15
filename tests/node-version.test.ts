@@ -57,9 +57,12 @@ describe("Prisma 8 Node compatibility", () => {
     }
   });
 
-  test("applies the Node.js range only when running on Node.js, not Bun or Deno", () => {
+  test("applies the Node.js range only when running on Node.js", () => {
     expect(runsOnNode({ node: "22.18.0" })).toBe(true);
     expect(runsOnNode({ node: "24.3.0", bun: "1.3.13" })).toBe(false);
+  });
+
+  test("does not judge Deno by the Node.js version it imitates, since it is unsupported, not refused", () => {
     expect(runsOnNode({ node: "24.2.0", deno: "2.9.4" })).toBe(false);
   });
 

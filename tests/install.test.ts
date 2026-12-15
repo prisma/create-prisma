@@ -5,11 +5,7 @@ import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import {
-  dependencyVersionMap,
-  effectPackages,
-  PRISMA_DENO_CLI_PACKAGE,
-} from "../src/constants/dependencies";
+import { dependencyVersionMap, effectPackages } from "../src/constants/dependencies";
 import { applicationRuntime } from "../src/runtime";
 import {
   CommandExecutionError,
@@ -32,9 +28,9 @@ import {
   type PackageManager,
 } from "../src/types";
 import {
+  detectPackageManager,
   getInstallArgs,
   getLocalPackageBinaryArgs,
-  getPackageExecutionArgs,
   getRunScriptCommand,
   verifyPackageManagerEffect,
 } from "../src/utils/package-manager";
@@ -123,7 +119,6 @@ describe("writePrismaDependencies", () => {
       expect(packageJson.dependencies).toMatchObject({
         "@prisma/orm-postgres": dependencyVersionMap["@prisma/orm-postgres"],
       });
-      expect(packageJson.dependencies?.dotenv).toBeUndefined();
       expect(packageJson.devDependencies).toMatchObject({
         prisma: dependencyVersionMap.prisma,
         "@prisma/dev": dependencyVersionMap["@prisma/dev"],
@@ -375,28 +370,6 @@ describe("writePrismaDependencies", () => {
       }
     }
   });
-
-  test("writes Deno-native Prisma scripts without Composer dependencies", async () => {
-    await withPackageJson(async (projectDir) => {
-      await writePrismaDependencies("postgres", "deno", "psl", projectDir);
-      const packageJson = await readPackageJson(projectDir);
-
-      expect(packageJson.dependencies).toMatchObject({
-        "@prisma/orm-postgres": dependencyVersionMap["@prisma/orm-postgres"],
-        dotenv: dependencyVersionMap.dotenv,
-      });
-      expect(packageJson.devDependencies).toMatchObject({
-        "@types/node": dependencyVersionMap["@types/node"],
-        prisma: dependencyVersionMap.prisma,
-      });
-      expect(packageJson.devDependencies?.["@prisma/cli-engine"]).toBeUndefined();
-      expect(packageJson.devDependencies?.["@prisma/dev"]).toBeUndefined();
-      expect(packageJson.scripts).toMatchObject({
-        "contract:emit": `deno run -A npm:${PRISMA_DENO_CLI_PACKAGE} contract emit`,
-        "db:init": `deno run -A --env-file=.env npm:${PRISMA_DENO_CLI_PACKAGE} db init`,
-      });
-    });
-  });
 });
 
 describe("Composer package-manager commands", () => {
@@ -430,7 +403,6 @@ describe("Composer package-manager commands", () => {
       ["pnpm", ["--version"], "11.28.5\n", "pnpm@11.28.5", [11, 28, 5]],
       ["yarn", ["--version"], "4.18.1\n", "yarn@4.18.1", [4, 18, 1]],
       ["bun", ["--version"], "1.4.2\n", "bun@1.4.2", [1, 4, 2]],
-      ["deno", ["-V"], "deno 2.9.4\n", undefined, [2, 9, 4]],
     ] as const) {
       const { result, probes } = verifyPackageManager(manager, stdout);
       await expect(result).resolves.toEqual({ version: version.join("."), parts: version });
@@ -464,40 +436,38 @@ describe("Composer package-manager commands", () => {
       expect(getComposerScriptMap(packageManager)["composer:dev"]).toBe("prisma dev");
     }
     expect(getComposerScriptMap("bun")["composer:destroy"]).toBeUndefined();
-    expect(getComposerScriptMap("deno")).toEqual({});
   });
 
   test("keeps installs package-manager native", () => {
     for (const packageManager of packageManagers) {
       expect(getInstallArgs(packageManager)).toEqual({
         command: packageManager,
-        args: packageManager === "deno" ? ["install", "--minimum-dependency-age=0"] : ["install"],
+        args: ["install"],
       });
     }
   });
 
-  test("allows create-prisma to resolve freshly published packages with Deno", () => {
-    expect(getPackageExecutionArgs("deno", ["prisma@8.0.0-rc.17", "orm", "init"])).toEqual({
-      command: "deno",
-      args: ["run", "-A", "--minimum-dependency-age=0", "npm:prisma@8.0.0-rc.17", "orm", "init"],
-    });
+  test("does not detect Deno from its files or user agent", async () => {
+    const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-detect-"));
+    const userAgent = process.env.npm_config_user_agent;
+    try {
+      await writeFile(path.join(projectDir, "deno.json"), "{}\n");
+      await writeFile(path.join(projectDir, "deno.lock"), "{}\n");
+      process.env.npm_config_user_agent = "deno/2.9.4 npm/? deno/2.9.4 darwin aarch64";
+      expect(await detectPackageManager(projectDir)).toBe("npm");
+      process.env.npm_config_user_agent = "pnpm/11.28.5 npm/? node/v24.11.0 darwin arm64";
+      expect(await detectPackageManager(projectDir)).toBe("pnpm");
+    } finally {
+      if (userAgent === undefined) delete process.env.npm_config_user_agent;
+      else process.env.npm_config_user_agent = userAgent;
+      await rm(projectDir, { recursive: true, force: true });
+    }
   });
 
   test("runs the installed Prisma CLI without registry fallback", () => {
     expect(getLocalPackageBinaryArgs("npm", "prisma", ["contract", "emit"])).toEqual({
       command: "npm",
       args: ["exec", "--offline", "--yes=false", "--", "prisma", "contract", "emit"],
-    });
-    expect(getLocalPackageBinaryArgs("deno", "prisma", ["contract", "emit"])).toEqual({
-      command: "deno",
-      args: [
-        "run",
-        "-A",
-        "--frozen",
-        `npm:prisma@${dependencyVersionMap.prisma}`,
-        "contract",
-        "emit",
-      ],
     });
   });
 });
@@ -568,10 +538,6 @@ describe("generated templates", () => {
       for (const provider of databaseProviders) {
         for (const authoring of authoringStyles) {
           for (const packageManager of packageManagers) {
-            if (packageManager === "deno" && (template !== "minimal" || provider !== "postgres")) {
-              continue;
-            }
-
             const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-matrix-"));
             try {
               await scaffoldCreateTemplate({
@@ -590,9 +556,7 @@ describe("generated templates", () => {
 
               const packageJson = await readPackageJson(projectDir);
               expect(packageJson.devDependencies?.["@prisma/dev"]).toBe(
-                provider === "postgres" && packageManager !== "deno"
-                  ? dependencyVersionMap["@prisma/dev"]
-                  : undefined,
+                provider === "postgres" ? dependencyVersionMap["@prisma/dev"] : undefined,
               );
               expect(packageJson.dependencies?.["@prisma/dev"]).toBeUndefined();
               if (packageManager === "bun") {
@@ -616,44 +580,6 @@ describe("generated templates", () => {
                 "utf8",
               );
               const tsconfig = await readFile(path.join(projectDir, "tsconfig.json"), "utf8");
-
-              if (packageManager === "deno") {
-                const denoPrismaConfig = await readFile(
-                  path.join(projectDir, "prisma.config.ts"),
-                  "utf8",
-                );
-                expect(denoPrismaConfig.includes("requiredCapabilities")).toBe(authoring === "psl");
-                if (authoring === "psl") {
-                  expect(denoPrismaConfig).toContain(
-                    "requiredCapabilities: [...postgres17, ...postgresDriver]",
-                  );
-                }
-                expect(packageJson.dependencies?.["@prisma/orm-postgres"]).toBe(
-                  dependencyVersionMap["@prisma/orm-postgres"],
-                );
-                for (const name of ormPlatformPackages.postgres) {
-                  expect(packageJson.dependencies?.[name]).toBeUndefined();
-                }
-                expect(await pathExists(path.join(projectDir, "deno.json"))).toBe(true);
-                expect(await pathExists(path.join(projectDir, "module.ts"))).toBe(false);
-                expect(await pathExists(path.join(projectDir, "service.ts"))).toBe(false);
-                expect(await pathExists(path.join(projectDir, "prisma.config.ts"))).toBe(true);
-                expect(await pathExists(path.join(projectDir, "prisma-composer.config.ts"))).toBe(
-                  false,
-                );
-                expect(packageJson.dependencies?.["@prisma/composer"]).toBeUndefined();
-                expect(packageJson.scripts).toMatchObject({
-                  build: "deno check src/index.ts",
-                  dev: "deno run -A --env-file=.env --watch src/index.ts",
-                  start: "deno run -A --env-file=.env src/index.ts",
-                });
-                expect(packageJson.scripts?.deploy).toBeUndefined();
-                expect(dbSource).toContain('Deno.env.get("DATABASE_URL")');
-                expect(dbSource).not.toContain('import service from "../../service.ts"');
-                expect(seedSource).not.toContain("connect()");
-                expect(usersSource).toContain("await seed()");
-                continue;
-              }
 
               const moduleSource = await readFile(path.join(projectDir, "module.ts"), "utf8");
               const serviceSource = await readFile(path.join(projectDir, "service.ts"), "utf8");
@@ -903,7 +829,6 @@ describe("generated templates", () => {
               expect(dbSource).toMatch(/(?:postgres|mongo)\(\{ contract[,\s}]/);
               expect(dbSource).not.toContain("contractJson,");
               expect(await pathExists(path.join(projectDir, "prisma-next.config.ts"))).toBe(false);
-              expect(await pathExists(path.join(projectDir, "deno.json"))).toBe(false);
               if (template === "nuxt" || template === "svelte" || template === "tanstack-start") {
                 const pagePath =
                   template === "nuxt"

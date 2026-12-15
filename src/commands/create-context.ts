@@ -371,7 +371,6 @@ export const collectCreateContext = Effect.fn("Create.collectContext")(function*
 
   const prismaSetupContext = yield* collectPrismaSetupContextEffect(input, {
     projectDir: targetDirectory,
-    template,
   });
   return {
     targetDirectory,

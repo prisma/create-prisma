@@ -1,5 +1,5 @@
 import { log } from "@clack/prompts";
-import { Effect, FileSystem, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import path from "node:path";
 
 import { getCreatePrismaSourceDir } from "../../templates/render-create-template";
@@ -103,12 +103,6 @@ export const runPrismaInit = Effect.fn("PrismaSetup.init")(function* (
     getContractPath(context.authoring, template),
     "--skip-install",
   ]);
-  if (context.packageManager === "deno") {
-    const fs = yield* FileSystem.FileSystem;
-    for (const primer of ["prisma-8.md", "prisma-next.md"]) {
-      yield* fs.remove(path.join(projectDir, primer), { force: true });
-    }
-  }
 });
 
 export const initializeAgentSkills = Effect.fn("PrismaSetup.initializeSkills")(function* (
@@ -129,9 +123,6 @@ const MigrationPlanResultSchema = Schema.Struct({
   baselineDir: Schema.optionalKey(Schema.Unknown),
 });
 type MigrationPlanResult = typeof MigrationPlanResultSchema.Type;
-
-export const hasComposerModule = (context: Pick<PrismaSetupContext, "packageManager">) =>
-  context.packageManager !== "deno";
 
 const withProductionRefAdvice = (
   error: PrismaCliCommandError | CommandExecutionError,
@@ -189,5 +180,5 @@ export const createBaselineMigration = Effect.fn("PrismaSetup.createBaseline")(f
     MigrationPlanResultSchema,
     yield* runPrismaCli(context, projectDir, ["migration", "plan", "--name", "init"]),
   );
-  if (hasComposerModule(context)) yield* setProductionMigrationRef(context, projectDir, plan);
+  yield* setProductionMigrationRef(context, projectDir, plan);
 });

@@ -1,7 +1,6 @@
 import { Effect, FileSystem } from "effect";
 import path from "node:path";
 
-import { getDependencyVersion } from "../constants/dependencies";
 import { CreateFailure } from "../create-outcome";
 import { applicationRuntime } from "../runtime";
 import { CommandRunner } from "../services/command-runner";
@@ -18,10 +17,6 @@ type RuntimeScriptOptions = {
   sourceEntrypoint: string;
   builtEntrypoint?: string;
 };
-
-// Deno 2.9 rejects packages published within the previous 24 hours by default.
-// Scaffolding must be able to resolve the freshly published, explicitly pinned Prisma release.
-const DENO_ALLOW_FRESH_DEPENDENCIES = "--minimum-dependency-age=0";
 
 // Revisit with MINIMUM_NODE_VERSION in node-version.ts: the npm that Node.js release ships,
 // and the npm majors that run on it and on every later supported release.
@@ -77,12 +72,6 @@ const packageManagerChecks: Record<
     name: "Bun",
     versionArgs: ["--version"],
     install: "Install it from https://bun.sh",
-  },
-  deno: {
-    name: "Deno",
-    // `deno -V` prints one line; `deno --version` adds the V8 and TypeScript versions.
-    versionArgs: ["-V"],
-    install: "Install it from https://docs.deno.com/runtime/getting_started/installation",
   },
 };
 
@@ -196,10 +185,6 @@ function parseUserAgent(userAgent: string | undefined): PackageManager | null {
     return "bun";
   }
 
-  if (userAgent?.startsWith("deno")) {
-    return "deno";
-  }
-
   if (userAgent?.startsWith("npm")) {
     return "npm";
   }
@@ -236,19 +221,6 @@ const detectFromPackageJson = Effect.fn("PackageManager.detectFromPackageJson")(
   return packageJson ? parsePackageManagerField(packageJson.packageManager) : null;
 });
 
-const detectFromDenoConfig = Effect.fn("PackageManager.detectFromDenoConfig")(function* (
-  projectDir: string,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  for (const configFile of ["deno.json", "deno.jsonc"]) {
-    if (yield* fs.exists(path.join(projectDir, configFile))) {
-      return "deno";
-    }
-  }
-
-  return null;
-});
-
 const detectFromLockfile = Effect.fn("PackageManager.detectFromLockfile")(function* (
   projectDir: string,
 ) {
@@ -260,7 +232,6 @@ const detectFromLockfile = Effect.fn("PackageManager.detectFromLockfile")(functi
     { manager: "bun", lockfile: "bun.lock" },
     { manager: "npm", lockfile: "package-lock.json" },
     { manager: "npm", lockfile: "npm-shrinkwrap.json" },
-    { manager: "deno", lockfile: "deno.lock" },
   ];
 
   for (const check of lockfileChecks) {
@@ -285,11 +256,6 @@ export const detectPackageManagerEffect = Effect.fn("PackageManager.detect")(fun
     return fromLockfile;
   }
 
-  const fromDenoConfig = yield* detectFromDenoConfig(projectDir);
-  if (fromDenoConfig) {
-    return fromDenoConfig;
-  }
-
   const fromUserAgent = parseUserAgent(process.env.npm_config_user_agent);
   if (fromUserAgent) {
     return fromUserAgent;
@@ -310,10 +276,6 @@ export function getPackageManagerManifestValue(
     return undefined;
   }
 
-  if (packageManager === "deno") {
-    return undefined;
-  }
-
   if (
     packageManager === "npm" &&
     detectedVersion &&
@@ -326,17 +288,11 @@ export function getPackageManagerManifestValue(
 }
 
 export function getInstallCommand(packageManager: PackageManager): string {
-  if (packageManager === "deno") {
-    return "deno install";
-  }
-
   return `${packageManager} install`;
 }
 
 export function getRunScriptCommand(packageManager: PackageManager, scriptName: string): string {
   switch (packageManager) {
-    case "deno":
-      return `deno task ${scriptName}`;
     case "bun":
       return `bun run ${scriptName}`;
     case "pnpm":
@@ -355,17 +311,6 @@ export function getRuntimeScriptCommand(
   options: RuntimeScriptOptions,
 ): string {
   const { sourceEntrypoint, builtEntrypoint } = options;
-
-  if (packageManager === "deno") {
-    switch (kind) {
-      case "dev":
-        return `deno run -A --env-file=.env --watch ${sourceEntrypoint}`;
-      case "build":
-        return `deno check ${sourceEntrypoint}`;
-      case "start":
-        return `deno run -A --env-file=.env ${sourceEntrypoint}`;
-    }
-  }
 
   if (packageManager === "bun") {
     switch (kind) {
@@ -389,13 +334,6 @@ export function getRuntimeScriptCommand(
 }
 
 export function getInstallArgs(packageManager: PackageManager): CommandAndArgs {
-  if (packageManager === "deno") {
-    return {
-      command: "deno",
-      args: ["install", DENO_ALLOW_FRESH_DEPENDENCIES],
-    };
-  }
-
   return {
     command: packageManager,
     args: ["install"],
@@ -407,16 +345,6 @@ export function getPackageExecutionArgs(
   commandArgs: string[],
 ): CommandAndArgs {
   switch (packageManager) {
-    case "deno": {
-      const [packageName, ...args] = commandArgs;
-      if (!packageName) {
-        throw new Error("Package execution requires a package name.");
-      }
-      return {
-        command: "deno",
-        args: ["run", "-A", DENO_ALLOW_FRESH_DEPENDENCIES, `npm:${packageName}`, ...args],
-      };
-    }
     case "pnpm":
       return { command: "pnpm", args: ["dlx", ...commandArgs] };
     case "yarn":
@@ -443,17 +371,6 @@ export function getLocalPackageBinaryArgs(
   binaryArgs: string[],
 ): CommandAndArgs {
   switch (packageManager) {
-    case "deno":
-      return {
-        command: "deno",
-        args: [
-          "run",
-          "-A",
-          "--frozen",
-          `npm:${binaryName}@${getDependencyVersion(binaryName) ?? "latest"}`,
-          ...binaryArgs,
-        ],
-      };
     case "pnpm":
       return { command: "pnpm", args: ["exec", binaryName, ...binaryArgs] };
     case "yarn":
@@ -483,8 +400,6 @@ export function getRunScriptArgs(
   scriptName: string,
 ): CommandAndArgs {
   switch (packageManager) {
-    case "deno":
-      return { command: "deno", args: ["task", scriptName] };
     case "bun":
       return { command: "bun", args: ["run", scriptName] };
     case "pnpm":

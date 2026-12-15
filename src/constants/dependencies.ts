@@ -33,7 +33,6 @@ export const dependencyVersionMap = {
   "@vitejs/devtools": "0.7.6",
   alchemy: "2.0.0-beta.87",
   arktype: "^2.2.9",
-  dotenv: "^18.0.9",
   effect: "4.1.4",
   mongodb: "^7.7.0",
   "mongodb-memory-server": "^12.0.0",
@@ -62,9 +61,6 @@ export const effectPackages = [
 ] as const;
 
 export const PRISMA_PLATFORM_CLI_PACKAGE = `prisma@${dependencyVersionMap.prisma}`;
-// Deno runs the same consolidated CLI. The former `prisma-next` fallback is
-// frozen and cannot emit against the current ORM releases.
-export const PRISMA_DENO_CLI_PACKAGE = PRISMA_PLATFORM_CLI_PACKAGE;
 
 export type AvailableDependency = keyof typeof dependencyVersionMap;
 

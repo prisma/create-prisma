@@ -433,13 +433,12 @@ describe("createBaselineMigration", () => {
     JSON.stringify({ kind: "result", envelope: { ok, result } });
 
   const runWith = async (
-    packageManager: "npm" | "deno",
     respond: (args: readonly string[]) => { exitCode: number; stdout: string },
   ) =>
     withTempProject(async (projectDir) => {
       const context = await collectPrismaSetupContext(
-        { yes: true, deploy: false, provider: "postgres", packageManager },
-        { projectDir, template: "minimal" },
+        { yes: true, deploy: false, provider: "postgres", packageManager: "npm" },
+        { projectDir },
       );
       const commands: CommandSpec[] = [];
       const run = (spec: CommandSpec) => {
@@ -465,7 +464,6 @@ describe("createBaselineMigration", () => {
 
   test("points the production ref at the contract the baseline migration ends at", async () => {
     const { commands, outcome } = await runWith(
-      "npm",
       planResponse({ to: contractHash, dir: migrationDir }),
     );
     expect(outcome._tag).toBe("Success");
@@ -478,22 +476,15 @@ describe("createBaselineMigration", () => {
     );
   });
 
-  test("sets no ref for a Deno app, which has no Composer module", async () => {
-    const { commands, outcome } = await runWith("deno", planResponse({ dir: migrationDir }));
-    expect(outcome._tag).toBe("Success");
-    expect(commands).toHaveLength(1);
-    expect(commands[0]?.args).toEqual(expect.arrayContaining(["migration", "plan"]));
-  });
-
   test("fails with the command to finish when the plan reports no contract", async () => {
-    const { commands, outcome } = await runWith("npm", planResponse({ dir: migrationDir }));
+    const { commands, outcome } = await runWith(planResponse({ dir: migrationDir }));
     expect(commands).toHaveLength(1);
     expect(outcome._tag).toBe("Failure");
     expect(JSON.stringify(outcome)).toContain(npmRefSetAdvice(migrationDir));
   });
 
   test("fails with the command to finish when the plan reports a contract that is not a string", async () => {
-    const { commands, outcome } = await runWith("npm", planResponse({ to: 42 }));
+    const { commands, outcome } = await runWith(planResponse({ to: 42 }));
     expect(commands).toHaveLength(1);
     expect(outcome._tag).toBe("Failure");
     expect(JSON.stringify(outcome)).toContain(
@@ -502,7 +493,7 @@ describe("createBaselineMigration", () => {
   });
 
   test("fails with the command to finish when setting the ref fails", async () => {
-    const { outcome } = await runWith("npm", (args) =>
+    const { outcome } = await runWith((args) =>
       args.includes("plan")
         ? { exitCode: 0, stdout: envelope({ to: contractHash, baselineDir: migrationDir }) }
         : {
@@ -669,45 +660,6 @@ describe("collectPrismaSetupContext", () => {
         { projectDir },
       );
       expect(context?.databaseProvider).toBe("mongo");
-    });
-  });
-
-  test("supports Deno for local minimal PostgreSQL apps", async () => {
-    await withTempProject(async (projectDir) => {
-      const context = await collectPrismaSetupContext(
-        { yes: true, packageManager: "deno", provider: "postgres" },
-        { projectDir, template: "minimal" },
-      );
-
-      expect(context).toMatchObject({
-        databaseProvider: "postgres",
-        packageManager: "deno",
-        skillAgents: [],
-        shouldDeploy: false,
-      });
-    });
-  });
-
-  test("rejects Deno for unsupported providers, templates, and deployments", async () => {
-    await withTempProject(async (projectDir) => {
-      await expect(
-        collectPrismaSetupContext(
-          { yes: true, packageManager: "deno", provider: "mongo" },
-          { projectDir, template: "minimal" },
-        ),
-      ).rejects.toThrow("Deno support currently requires PostgreSQL.");
-      await expect(
-        collectPrismaSetupContext(
-          { yes: true, packageManager: "deno", provider: "postgres" },
-          { projectDir, template: "next" },
-        ),
-      ).rejects.toThrow("Deno support currently requires the minimal template.");
-      await expect(
-        collectPrismaSetupContext(
-          { yes: true, packageManager: "deno", provider: "postgres", deploy: true },
-          { projectDir, template: "minimal" },
-        ),
-      ).rejects.toThrow("Prisma Compute does not support Deno deployments yet. Use --no-deploy.");
     });
   });
 });

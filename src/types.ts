@@ -2,7 +2,7 @@ import { Effect, Schema, SchemaTransformation } from "effect";
 
 export const databaseProviders = ["postgres", "mongo"] as const;
 export const databaseProviderInputs = ["postgres", "postgresql", "mongo", "mongodb"] as const;
-export const packageManagers = ["npm", "pnpm", "yarn", "bun", "deno"] as const;
+export const packageManagers = ["npm", "pnpm", "yarn", "bun"] as const;
 export const authoringStyles = ["psl", "typescript"] as const;
 export const agentSkillTargets = ["claude", "cursor", "agents", "devin"] as const;
 export const SKILLS_NONE = "none";
