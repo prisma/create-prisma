@@ -2,7 +2,6 @@
 import "dotenv/config";
 import "temporal-polyfill/global";
 
-import type { PostgresClientOptions } from "@prisma/composer-prisma-cloud/orm";
 import postgres from "@prisma/orm-postgres/runtime";
 import { contractFromJson } from "@prisma/orm-postgres/static";
 
@@ -12,26 +11,39 @@ import contractJson from "./{{#if (eq authoring "typescript")}}generated/{{/if}}
 
 export const contract = contractFromJson<Contract>(contractJson);
 
-// Add extensions and middleware here: the client gets them with and without Prisma Composer.
-const clientOptions: PostgresClientOptions = {};
-
 function loadComposerDatabase() {
   try {
-    return { database: service.load().database, composerError: undefined };
+    return { client: service.load().database.client, composerError: undefined };
   } catch (error) {
-    return { database: undefined, composerError: error };
+    return { client: undefined, composerError: error };
   }
 }
 
 function createDb() {
-  const { database, composerError } = loadComposerDatabase();
-  if (database) return database.clientWith(clientOptions);
+  const { client, composerError } = loadComposerDatabase();
+  if (client) return client;
   const url = process.env.DATABASE_URL;
-  if (url) return postgres({ contract, url, ...clientOptions });
+  if (url) return postgres({ contract, url });
   return failOnFirstUse(composerError);
 }
 
 export const db = createDb();
+
+// A build imports this file without a database, so the error waits for the first use of `db`.
+function failOnFirstUse(composerError: unknown): never {
+  return new Proxy(
+    {},
+    {
+      get(_target, property) {
+        if (typeof property === "symbol" || property === "then") return undefined;
+        throw new Error(
+          "No database connection: DATABASE_URL is not set, and the app is not running under Prisma Composer. Set DATABASE_URL in .env, or start the app with its `dev:composer` script.",
+          { cause: composerError },
+        );
+      },
+    },
+  ) as never;
+}
 {{else}}
 import "dotenv/config";
 import "temporal-polyfill/global";
@@ -45,39 +57,15 @@ import contractJson from "./{{#if (eq authoring "typescript")}}generated/{{/if}}
 
 export const contract = contractFromJson<Contract>(contractJson);
 
-function readComposerUrl() {
+function getDatabaseUrl(): string | undefined {
   try {
-    return { composerUrl: service.input().databaseUrl.expose(), composerError: undefined };
-  } catch (error) {
-    return { composerUrl: undefined, composerError: error };
+    return service.input().databaseUrl.expose();
+  } catch {
+    return process.env.DATABASE_URL;
   }
 }
 
-function createDb() {
-  const { composerUrl, composerError } = readComposerUrl();
-  const url = composerUrl ?? process.env.DATABASE_URL;
-  return url ? mongo({ contract, url }) : failOnFirstUse(composerError);
-}
+const databaseUrl = getDatabaseUrl();
 
-export const db = createDb();
+export const db = databaseUrl ? mongo({ contract, url: databaseUrl }) : mongo({ contract });
 {{/if}}
-
-// A build imports this file without a database, so the error waits for the first use of `db`.
-function failOnFirstUse(composerError: unknown): never {
-  return new Proxy(
-    {},
-    {
-      get(_target, property) {
-        if (typeof property === "symbol" || property === "then") return undefined;
-        throw new Error(
-          {{#if (eq provider "postgres")}}
-          "No database connection: DATABASE_URL is not set, and the app is not running under Prisma Composer. Set DATABASE_URL in .env, or start the app with its `dev:composer` script.",
-          {{else}}
-          "No database connection: DATABASE_URL is not set, and the app is not running under Prisma Composer. Set DATABASE_URL in .env, or set MONGODB_URL and start the app with its `dev:composer` script.",
-          {{/if}}
-          { cause: composerError },
-        );
-      },
-    },
-  ) as never;
-}
