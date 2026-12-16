@@ -653,6 +653,23 @@ describe("generated templates", () => {
               expect(tsconfig).toContain('"node"');
               expect(serviceSource).toContain("compute({");
               expect(dbSource).not.toContain(".connect(");
+              expect(dbSource.startsWith('import "dotenv/config";')).toBe(true);
+              expect(prismaConfig.startsWith('import "dotenv/config";')).toBe(true);
+              expect(dbPackageJson.dependencies?.dotenv).toBe(dependencyVersionMap.dotenv);
+              expect(dbSource).toContain("No database connection: DATABASE_URL is not set");
+              if (provider === "postgres") {
+                expect(dbSource).toContain("database.clientWith(clientOptions)");
+                expect(dbSource).toContain("postgres({ contract, url, ...clientOptions })");
+                expect(dbSource).toContain("const clientOptions: PostgresClientOptions = {};");
+              } else {
+                expect(dbSource).toContain("set MONGODB_URL and start the app");
+              }
+              if (template === "turborepo") {
+                const serverPackageJson = await readPackageJson(
+                  path.join(projectDir, "apps/server"),
+                );
+                expect(serverPackageJson.scripts?.dev).toContain("--env-file-if-exists=../../.env");
+              }
               expect(seedSource).not.toContain("connect");
               expect(seedSource).toContain("export function seed()");
               expect(usersSource).toContain("await seed()");

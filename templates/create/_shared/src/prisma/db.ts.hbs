@@ -1,9 +1,10 @@
 {{#if (eq provider "postgres")}}
-import postgres from "@prisma/orm-postgres/runtime";
-import { contractFromJson } from "@prisma/orm-postgres/static";
-
 import "dotenv/config";
 import "temporal-polyfill/global";
+
+import type { PostgresClientOptions } from "@prisma/composer-prisma-cloud/orm";
+import postgres from "@prisma/orm-postgres/runtime";
+import { contractFromJson } from "@prisma/orm-postgres/static";
 
 import service from "{{#if (eq template "turborepo")}}../../../service.ts{{else}}../../service.ts{{/if}}";
 import type { Contract } from "./{{#if (eq authoring "typescript")}}generated/{{/if}}contract.d.ts";
@@ -12,21 +13,25 @@ import contractJson from "./{{#if (eq authoring "typescript")}}generated/{{/if}}
 export const contract = contractFromJson<Contract>(contractJson);
 
 // Add extensions and middleware here: the client gets them with and without Prisma Composer.
-const clientOptions = {};
+const clientOptions: PostgresClientOptions = {};
 
-function connect() {
-  let composerError: unknown;
+function loadComposerDatabase() {
   try {
-    return service.load().database.clientWith(clientOptions);
+    return { database: service.load().database, composerError: undefined };
   } catch (error) {
-    composerError = error;
+    return { database: undefined, composerError: error };
   }
-  const url = process.env.DATABASE_URL;
-  if (url) return postgres({ contract, url, ...clientOptions });
-  return withoutConnection(composerError);
 }
 
-export const db = connect();
+function createDb() {
+  const { database, composerError } = loadComposerDatabase();
+  if (database) return database.clientWith(clientOptions);
+  const url = process.env.DATABASE_URL;
+  if (url) return postgres({ contract, url, ...clientOptions });
+  return failOnFirstUse(composerError);
+}
+
+export const db = createDb();
 {{else}}
 import "dotenv/config";
 import "temporal-polyfill/global";
@@ -40,34 +45,38 @@ import contractJson from "./{{#if (eq authoring "typescript")}}generated/{{/if}}
 
 export const contract = contractFromJson<Contract>(contractJson);
 
-function databaseUrl() {
+function readComposerUrl() {
   try {
-    return { url: service.input().databaseUrl.expose() };
+    return { composerUrl: service.input().databaseUrl.expose(), composerError: undefined };
   } catch (error) {
-    return { url: process.env.DATABASE_URL, composerError: error };
+    return { composerUrl: undefined, composerError: error };
   }
 }
 
-function connect() {
-  const { url, composerError } = databaseUrl();
-  return url ? mongo({ contract, url }) : withoutConnection(composerError);
+function createDb() {
+  const { composerUrl, composerError } = readComposerUrl();
+  const url = composerUrl ?? process.env.DATABASE_URL;
+  return url ? mongo({ contract, url }) : failOnFirstUse(composerError);
 }
 
-export const db = connect();
+export const db = createDb();
 {{/if}}
 
 // A build imports this file without a database, so the error waits for the first use of `db`.
-function withoutConnection(composerError: unknown): never {
-  const error = new Error(
-    "No database connection: DATABASE_URL is not set, and the app is not running under Prisma Composer. Set DATABASE_URL in .env, or start the app with its `dev:composer` script.",
-    { cause: composerError },
-  );
+function failOnFirstUse(composerError: unknown): never {
   return new Proxy(
     {},
     {
       get(_target, property) {
         if (typeof property === "symbol" || property === "then") return undefined;
-        throw error;
+        throw new Error(
+          {{#if (eq provider "postgres")}}
+          "No database connection: DATABASE_URL is not set, and the app is not running under Prisma Composer. Set DATABASE_URL in .env, or start the app with its `dev:composer` script.",
+          {{else}}
+          "No database connection: DATABASE_URL is not set, and the app is not running under Prisma Composer. Set DATABASE_URL in .env, or set MONGODB_URL and start the app with its `dev:composer` script.",
+          {{/if}}
+          { cause: composerError },
+        );
       },
     },
   ) as never;
