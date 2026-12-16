@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { applicationRuntime } from "../runtime";
 import type { PackageManager } from "../types";
+import { appendGitignoreLines } from "../utils/gitignore";
 import {
   getLocalPackageBinaryCommand,
   getRuntimeScriptCommand,
@@ -78,43 +79,44 @@ const templateOutputPath = (relativePath: string) => {
     : renderedPath;
 };
 
+const renderTemplateContentEffect = Effect.fn("Templates.renderContent")(function* <TContext>(
+  templateFilePath: string,
+  context: TContext,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const templateContent = yield* fs.readFileString(templateFilePath);
+  const outputContent = yield* Effect.try({
+    try: () =>
+      templateFilePath.endsWith(".hbs")
+        ? Handlebars.compile<TContext>(templateContent, { noEscape: true, strict: true })(context)
+        : templateContent,
+    catch: (cause) => new Error(`Could not render ${templateFilePath}`, { cause }),
+  });
+  if (templateFilePath.endsWith(".hbs") && outputContent.trim().length === 0) return undefined;
+  return ensureTrailingNewline(outputContent);
+});
+
 export const renderTemplateFileEffect = Effect.fn("Templates.renderFile")(function* <
   TContext,
 >(opts: { templateFilePath: string; outputPath: string; context: TContext }) {
   const fs = yield* FileSystem.FileSystem;
-  const templateContent = yield* fs.readFileString(opts.templateFilePath);
-  const outputContent = yield* Effect.try({
-    try: () =>
-      opts.templateFilePath.endsWith(".hbs")
-        ? Handlebars.compile<TContext>(templateContent, { noEscape: true, strict: true })(
-            opts.context,
-          )
-        : templateContent,
-    catch: (cause) => new Error(`Could not render ${opts.templateFilePath}`, { cause }),
-  });
-  if (opts.templateFilePath.endsWith(".hbs") && outputContent.trim().length === 0) return;
-
+  const content = yield* renderTemplateContentEffect(opts.templateFilePath, opts.context);
+  if (content === undefined) return;
   yield* fs.makeDirectory(path.dirname(opts.outputPath), { recursive: true });
-  const existing =
-    path.basename(opts.outputPath) === ".gitignore" && (yield* fs.exists(opts.outputPath))
-      ? yield* fs.readFileString(opts.outputPath)
-      : undefined;
-  yield* fs.writeFileString(
-    opts.outputPath,
-    existing === undefined
-      ? ensureTrailingNewline(outputContent)
-      : mergeIgnoreLines(existing, outputContent),
-  );
+  yield* fs.writeFileString(opts.outputPath, content);
 });
 
-function mergeIgnoreLines(existing: string, template: string): string {
-  const present = new Set(existing.split(/\r?\n/).map((line) => line.trim()));
-  const missing = template
-    .split(/\r?\n/)
-    .filter((line) => line.trim().length > 0 && !present.has(line.trim()));
-  if (missing.length === 0) return existing;
-  return `${ensureTrailingNewline(existing)}${missing.join("\n")}\n`;
-}
+const mergeTemplateGitignoreEffect = Effect.fn("Templates.mergeGitignore")(function* <
+  TContext,
+>(opts: { templateFilePath: string; outputPath: string; context: TContext }) {
+  const fs = yield* FileSystem.FileSystem;
+  if (!(yield* fs.exists(opts.outputPath))) return yield* renderTemplateFileEffect(opts);
+  const content = yield* renderTemplateContentEffect(opts.templateFilePath, opts.context);
+  if (content === undefined) return;
+  const existing = yield* fs.readFileString(opts.outputPath);
+  const merged = appendGitignoreLines(existing, content.split(/\r?\n/));
+  if (merged !== existing) yield* fs.writeFileString(opts.outputPath, merged);
+});
 
 export const renderTemplateTreeEffect = Effect.fn("Templates.renderTree")(function* <
   TContext,
@@ -132,14 +134,15 @@ export const renderTemplateTreeEffect = Effect.fn("Templates.renderTree")(functi
     const info = yield* fs.stat(templateFilePath);
     if (info.type !== "File") continue;
     const renderedRelativePath = templateOutputPath(relativePath);
-    yield* renderTemplateFileEffect({
-      templateFilePath,
-      outputPath: path.join(
-        opts.outputDir,
-        opts.mapRelativeOutputPath?.(renderedRelativePath) ?? renderedRelativePath,
-      ),
-      context: opts.context,
-    });
+    const outputPath = path.join(
+      opts.outputDir,
+      opts.mapRelativeOutputPath?.(renderedRelativePath) ?? renderedRelativePath,
+    );
+    const render =
+      path.basename(outputPath) === ".gitignore"
+        ? mergeTemplateGitignoreEffect
+        : renderTemplateFileEffect;
+    yield* render({ templateFilePath, outputPath, context: opts.context });
   }
 });
 

@@ -74,7 +74,8 @@ test("an existing .gitignore keeps its lines and gains the template's missing on
     const lines = (await readFile(path.join(projectDir, ".gitignore"), "utf8")).split("\n");
     expect(lines.slice(0, 2)).toEqual(["secrets.txt", "node_modules"]);
     expect(lines).toContain(".env*");
-    expect(lines.filter((line) => line.trim() === "node_modules")).toHaveLength(1);
+    expect(lines.filter((line) => line.replace(/^\//, "") === "node_modules")).toHaveLength(1);
+    expect(lines.filter((line) => line.startsWith("#"))).toEqual([]);
   } finally {
     await rm(projectDir, { recursive: true, force: true });
   }
