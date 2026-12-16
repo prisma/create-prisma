@@ -34,3 +34,27 @@ test.each([...createTemplates])(
     }
   },
 );
+
+test.each([
+  ["npm", 'tsdown --watch --on-success "node dist/server.mjs"'],
+  ["bun", "bun --watch src/main.ts"],
+] as const)(
+  "the Nest dev script under %s compiles with decorator metadata",
+  async (packageManager, devScript) => {
+    const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-template-"));
+    try {
+      await scaffoldCreateFrameworkTemplate({
+        projectDir,
+        projectName: "app",
+        template: "nest",
+        provider: "postgres",
+        authoring: "psl",
+        packageManager,
+      });
+      const packageJson = JSON.parse(await readFile(path.join(projectDir, "package.json"), "utf8"));
+      expect(packageJson.scripts.dev).toBe(devScript);
+    } finally {
+      await rm(projectDir, { recursive: true, force: true });
+    }
+  },
+);
