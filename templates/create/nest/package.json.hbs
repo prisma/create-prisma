@@ -9,7 +9,7 @@
     "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
   },
   "scripts": {
-    "dev": "{{runtimeScript packageManager "dev" "src/main.ts" "dist/main.js"}}",
+    "dev": "{{#if (eq packageManager "bun")}}bun --watch src/main.ts{{else}}tsdown --watch --on-success \"node dist/server.mjs\"{{/if}}",
     "build": "tsdown",
     "start": "node dist/server.mjs"
   },
