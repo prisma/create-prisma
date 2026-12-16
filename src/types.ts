@@ -1,3 +1,4 @@
+import type { paths } from "@prisma/management-api-sdk";
 import { Effect, Schema, SchemaTransformation } from "effect";
 
 export const databaseProviders = ["postgres", "mongo"] as const;
@@ -18,6 +19,29 @@ export const createTemplates = [
   "nuxt",
   "tanstack-start",
 ] as const;
+
+/** The regions `prismaCloud({ region })` accepts for a new Prisma project. */
+export const projectRegions = [
+  "us-east-1",
+  "us-west-1",
+  "eu-west-3",
+  "eu-central-1",
+  "ap-northeast-1",
+  "ap-southeast-1",
+] as const;
+export const DEFAULT_PROJECT_REGION = "us-east-1";
+
+// prismaCloud() types `region` as the Management API's project-create region, so the type
+// check fails when the list above stops matching the SDK version the prisma CLI pins.
+type ApiProjectRegion = NonNullable<
+  NonNullable<paths["/v1/projects"]["post"]["requestBody"]>["content"]["application/json"]["region"]
+>;
+type SameMembers<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+type AssertTrue<T extends true> = T;
+type _ProjectRegionsMatchApi = AssertTrue<SameMembers<ProjectRegion, ApiProjectRegion>>;
+
+export const ProjectRegionSchema = Schema.Literals(projectRegions);
+export type ProjectRegion = typeof ProjectRegionSchema.Type;
 
 export const DatabaseProviderInputSchema = Schema.Literals(databaseProviderInputs);
 export const DatabaseProviderSchema = Schema.Literals(databaseProviders);
@@ -54,6 +78,7 @@ export const PrismaSetupOptionsSchema = Schema.Struct({
   packageManager: Schema.optionalKey(PackageManagerSchema),
   deploy: OptionalBoolean,
   workspace: OptionalNonEmptyTrimmedString,
+  region: Schema.optionalKey(ProjectRegionSchema),
   skills: OptionalNonEmptyTrimmedString,
 });
 

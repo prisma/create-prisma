@@ -59,6 +59,7 @@
   },
   "devDependencies": {
     "@prisma/dev": "0.25.2",
+    "@prisma/management-api-sdk": "1.110.0",
     "@types/bun": "^1.4.2",
     "@types/node": "^26.6.4",
     "changelogithub": "^15.0.5",

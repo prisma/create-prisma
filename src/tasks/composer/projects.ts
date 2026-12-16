@@ -2,13 +2,27 @@ import { Effect, Schema } from "effect";
 
 import { CreateFailure } from "../../create-outcome";
 import { PrismaWorkspaceSchema, type PrismaWorkspace } from "../../result";
-import type { PackageManager } from "../../types";
+import type { PackageManager, ProjectRegion } from "../../types";
 import { decodePrismaCommandResult, runPrismaJsonCommandEffect } from "../prisma-cli";
 import { getWorkspaceLabel } from "./workspace";
 
 const ProjectShowResultSchema = Schema.Struct({
   workspace: PrismaWorkspaceSchema,
-  project: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
+  project: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      defaultRegion: Schema.optionalKey(Schema.String),
+    }),
+  ),
+});
+
+const BranchListResultSchema = Schema.Struct({
+  branches: Schema.Array(Schema.Struct({ name: Schema.String })),
+});
+
+const ServiceListResultSchema = Schema.Struct({
+  services: Schema.Array(Schema.Struct({ id: Schema.String })),
 });
 
 const ProjectListResultSchema = Schema.Struct({
@@ -30,26 +44,79 @@ export function findProjectNameCollisions(
   return projects.filter((project) => project.name === appName);
 }
 
+/**
+ * `prisma deploy` deploys into the project whose `logicalId` is the app name, else into the oldest
+ * project whose display name is the app name, else it creates a project. This allows only a new
+ * project, or a `logicalId` match that has no services yet, so a deploy never replaces a real app.
+ */
 export const ensureProjectNameAvailable = Effect.fn("Deployment.ensureProjectNameAvailable")(
   function* (options: {
     appName: string;
     packageManager: PackageManager;
     projectDir: string;
     workspace: PrismaWorkspace;
+    region: ProjectRegion;
   }) {
-    const raw = yield* runPrismaJsonCommandEffect({
-      packageManager: options.packageManager,
-      projectDir: options.projectDir,
-      args: ["project", "list"],
-    });
-    const result = yield* decodePrismaCommandResult(ProjectListResultSchema, raw);
+    const runJson = <A>(schema: Schema.Codec<A>, args: string[]) =>
+      runPrismaJsonCommandEffect({
+        packageManager: options.packageManager,
+        projectDir: options.projectDir,
+        args,
+      }).pipe(Effect.flatMap((raw) => decodePrismaCommandResult(schema, raw)));
+    const workspaceLabel = `workspace ${getWorkspaceLabel(options.workspace)} (${options.workspace.id})`;
+
+    const appProject = yield* runJson(ProjectShowResultSchema, [
+      "project",
+      "show",
+      `@${options.appName}`,
+    ]).pipe(
+      Effect.map((result) => result.project),
+      Effect.catchTag("PrismaCliCommandError", (error) =>
+        error.code === "ADDRESS.NOT_FOUND" ? Effect.succeed(null) : Effect.fail(error),
+      ),
+    );
+
+    if (appProject) {
+      const { branches } = yield* runJson(BranchListResultSchema, [
+        "branch",
+        "list",
+        "--project",
+        appProject.id,
+      ]);
+      for (const branch of branches) {
+        const { services } = yield* runJson(ServiceListResultSchema, [
+          "service",
+          "list",
+          "--project",
+          appProject.id,
+          "--branch",
+          branch.name,
+        ]);
+        if (services.length === 0) continue;
+        return yield* new CreateFailure({
+          stage: "check_project_name",
+          reason: "project_name_collision",
+          message: `The Prisma project "${appProject.name}" (${appProject.id}) in ${workspaceLabel} already has services for the app "${options.appName}", so deploying would replace them. Choose a different project name or delete the existing project in Prisma Console, then retry.`,
+        });
+      }
+      if (appProject.defaultRegion && appProject.defaultRegion !== options.region) {
+        return yield* new CreateFailure({
+          stage: "check_project_name",
+          reason: "project_region_mismatch",
+          message: `The Prisma project "${appProject.name}" (${appProject.id}) for the app "${options.appName}" is in ${appProject.defaultRegion}, but prisma.config.ts uses ${options.region}. Pass --region ${appProject.defaultRegion}, then retry.`,
+        });
+      }
+      return;
+    }
+
+    const result = yield* runJson(ProjectListResultSchema, ["project", "list"]);
     const collisions = findProjectNameCollisions(result.items, options.appName);
     if (collisions.length === 0) return;
     const projectIds = collisions.map((project) => project.id).join(", ");
     return yield* new CreateFailure({
       stage: "check_project_name",
       reason: "project_name_collision",
-      message: `A Prisma project named "${options.appName}" already exists in workspace ${getWorkspaceLabel(options.workspace)} (${options.workspace.id}). Choose a different project name or delete the existing project (${projectIds}) in Prisma Console, then retry.`,
+      message: `A Prisma project named "${options.appName}" already exists in ${workspaceLabel}. Choose a different project name or delete the existing project (${projectIds}) in Prisma Console, then retry.`,
     });
   },
 );

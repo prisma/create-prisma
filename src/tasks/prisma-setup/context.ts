@@ -199,5 +199,6 @@ export const collectPrismaSetupContextEffect = Effect.fn("PrismaSetup.collectCon
     shouldDeploy,
     shouldPromptForWorkspace: !useDefaults,
     ...(input.workspace ? { workspace: input.workspace } : {}),
+    ...(input.region ? { region: input.region } : {}),
   } satisfies PrismaSetupContext;
 });
