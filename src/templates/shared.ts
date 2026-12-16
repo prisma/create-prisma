@@ -70,6 +70,14 @@ const ensureTrailingNewline = (content: string) =>
 const stripHbsExtension = (filePath: string) =>
   filePath.endsWith(".hbs") ? filePath.slice(0, -4) : filePath;
 
+// npm leaves every `.gitignore` out of a published package, so templates ship theirs as `gitignore`.
+export const templateOutputPath = (relativePath: string) => {
+  const renderedPath = stripHbsExtension(relativePath);
+  return path.basename(renderedPath) === "gitignore"
+    ? path.join(path.dirname(renderedPath), ".gitignore")
+    : renderedPath;
+};
+
 export const renderTemplateFileEffect = Effect.fn("Templates.renderFile")(function* <
   TContext,
 >(opts: { templateFilePath: string; outputPath: string; context: TContext }) {
@@ -105,7 +113,7 @@ export const renderTemplateTreeEffect = Effect.fn("Templates.renderTree")(functi
     const templateFilePath = path.join(opts.templateRoot, relativePath);
     const info = yield* fs.stat(templateFilePath);
     if (info.type !== "File") continue;
-    const renderedRelativePath = stripHbsExtension(relativePath);
+    const renderedRelativePath = templateOutputPath(relativePath);
     yield* renderTemplateFileEffect({
       templateFilePath,
       outputPath: path.join(

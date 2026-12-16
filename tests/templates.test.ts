@@ -1,0 +1,36 @@
+import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { scaffoldCreateFrameworkTemplate } from "../src/templates/render-create-template";
+import { createTemplates } from "../src/types";
+
+const templatesRoot = path.join(import.meta.dir, "..", "templates");
+
+test("no template ships a file npm leaves out of the package", async () => {
+  const entries = await readdir(templatesRoot, { recursive: true });
+  expect(entries.filter((entry) => path.basename(entry) === ".gitignore")).toEqual([]);
+});
+
+test.each([...createTemplates])(
+  "the %s template writes its ignore file as .gitignore",
+  async (template) => {
+    const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-template-"));
+    try {
+      await scaffoldCreateFrameworkTemplate({
+        projectDir,
+        projectName: "app",
+        template,
+        provider: "postgres",
+        authoring: "psl",
+        packageManager: "npm",
+      });
+      expect(existsSync(path.join(projectDir, "gitignore"))).toBe(false);
+      expect(await readFile(path.join(projectDir, ".gitignore"), "utf8")).toContain("node_modules");
+    } finally {
+      await rm(projectDir, { recursive: true, force: true });
+    }
+  },
+);
