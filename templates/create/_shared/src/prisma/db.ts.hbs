@@ -13,15 +13,15 @@ export const contract = contractFromJson<Contract>(contractJson);
 
 function loadComposerDatabase() {
   try {
-    return { client: service.load().database.client, composerError: undefined };
+    return { database: service.load().database, composerError: undefined };
   } catch (error) {
-    return { client: undefined, composerError: error };
+    return { database: undefined, composerError: error };
   }
 }
 
 function createDb() {
-  const { client, composerError } = loadComposerDatabase();
-  if (client) return client;
+  const { database, composerError } = loadComposerDatabase();
+  if (database) return database.client;
   const url = process.env.DATABASE_URL;
   if (url) return postgres({ contract, url });
   return failOnFirstUse(composerError);
