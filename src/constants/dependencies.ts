@@ -157,7 +157,7 @@ export function getCreateTemplateDependencies(
 
   if (usesTsdown(template)) {
     devDependencies.push("tsdown");
-    devDependencies.push("tsx");
+    if (template !== "nest") devDependencies.push("tsx");
   }
   if (template === "minimal") {
     devDependencies.push("typescript");

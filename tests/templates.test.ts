@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -9,7 +9,7 @@ import { createTemplates } from "../src/types";
 
 const templatesRoot = path.join(import.meta.dir, "..", "templates");
 
-test("no template ships a file npm leaves out of the package", async () => {
+test("no template ships a .gitignore, which npm leaves out of the package", async () => {
   const entries = await readdir(templatesRoot, { recursive: true });
   expect(entries.filter((entry) => path.basename(entry) === ".gitignore")).toEqual([]);
 });
@@ -58,3 +58,24 @@ test.each([
     }
   },
 );
+
+test("an existing .gitignore keeps its lines and gains the template's missing ones", async () => {
+  const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-template-"));
+  try {
+    await writeFile(path.join(projectDir, ".gitignore"), "secrets.txt\nnode_modules");
+    await scaffoldCreateFrameworkTemplate({
+      projectDir,
+      projectName: "app",
+      template: "next",
+      provider: "postgres",
+      authoring: "psl",
+      packageManager: "npm",
+    });
+    const lines = (await readFile(path.join(projectDir, ".gitignore"), "utf8")).split("\n");
+    expect(lines.slice(0, 2)).toEqual(["secrets.txt", "node_modules"]);
+    expect(lines).toContain(".env*");
+    expect(lines.filter((line) => line.trim() === "node_modules")).toHaveLength(1);
+  } finally {
+    await rm(projectDir, { recursive: true, force: true });
+  }
+});

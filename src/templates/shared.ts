@@ -71,7 +71,7 @@ const stripHbsExtension = (filePath: string) =>
   filePath.endsWith(".hbs") ? filePath.slice(0, -4) : filePath;
 
 // npm leaves every `.gitignore` out of a published package, so templates ship theirs as `gitignore`.
-export const templateOutputPath = (relativePath: string) => {
+const templateOutputPath = (relativePath: string) => {
   const renderedPath = stripHbsExtension(relativePath);
   return path.basename(renderedPath) === "gitignore"
     ? path.join(path.dirname(renderedPath), ".gitignore")
@@ -95,8 +95,26 @@ export const renderTemplateFileEffect = Effect.fn("Templates.renderFile")(functi
   if (opts.templateFilePath.endsWith(".hbs") && outputContent.trim().length === 0) return;
 
   yield* fs.makeDirectory(path.dirname(opts.outputPath), { recursive: true });
-  yield* fs.writeFileString(opts.outputPath, ensureTrailingNewline(outputContent));
+  const existing =
+    path.basename(opts.outputPath) === ".gitignore" && (yield* fs.exists(opts.outputPath))
+      ? yield* fs.readFileString(opts.outputPath)
+      : undefined;
+  yield* fs.writeFileString(
+    opts.outputPath,
+    existing === undefined
+      ? ensureTrailingNewline(outputContent)
+      : mergeIgnoreLines(existing, outputContent),
+  );
 });
+
+function mergeIgnoreLines(existing: string, template: string): string {
+  const present = new Set(existing.split(/\r?\n/).map((line) => line.trim()));
+  const missing = template
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0 && !present.has(line.trim()));
+  if (missing.length === 0) return existing;
+  return `${ensureTrailingNewline(existing)}${missing.join("\n")}\n`;
+}
 
 export const renderTemplateTreeEffect = Effect.fn("Templates.renderTree")(function* <
   TContext,
