@@ -669,6 +669,9 @@ describe("generated templates", () => {
                   path.join(projectDir, "apps/server"),
                 );
                 expect(serverPackageJson.scripts?.dev).toContain("--env-file-if-exists=../../.env");
+                expect(serverPackageJson.scripts?.start).toContain(
+                  "--env-file-if-exists=../../.env",
+                );
               }
               expect(seedSource).not.toContain("connect");
               expect(seedSource).toContain("export function seed()");
