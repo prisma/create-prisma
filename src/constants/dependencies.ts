@@ -13,7 +13,8 @@ export const dependencyVersionMap = {
   "@prisma/dev": "0.27.0",
   // Yarn apps list it as a dev dependency, as the CLI engine's peer. Must match the
   // version the prisma CLI depends on, so the CLI and the engine share one copy;
-  // `bun run check:pins` verifies that.
+  // `bun run check:pins` verifies that. Bump create-prisma's own devDependency with it: the
+  // --region list is type-checked against that SDK.
   "@prisma/management-api-sdk": "1.110.0",
   "@prisma/orm-family-mongo": "8.0.0-rc.28",
   "@prisma/orm-family-sql": "8.0.0-rc.28",

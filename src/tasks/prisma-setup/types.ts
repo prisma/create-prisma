@@ -8,6 +8,7 @@ import type {
   CreateTemplate,
   DatabaseProvider,
   PackageManager,
+  ProjectRegion,
 } from "../../types";
 import type { GitInitializationResult } from "../initialize-git";
 
@@ -36,6 +37,8 @@ export type PrismaSetupContext = {
   shouldDeploy: boolean;
   shouldPromptForWorkspace: boolean;
   workspace?: string;
+  /** Written to `prismaCloud({ region })`; unset means the default region. */
+  region?: ProjectRegion;
 };
 
 export type PrismaSetupSuccess = {

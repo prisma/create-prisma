@@ -4,11 +4,13 @@ import path from "node:path";
 import { applicationRuntime } from "../runtime";
 import {
   agentSkillTargets,
+  DEFAULT_PROJECT_REGION,
   type AgentSkillTarget,
   type AuthoringStyle,
   type CreateTemplate,
   type DatabaseProvider,
   type PackageManager,
+  type ProjectRegion,
 } from "../types";
 import {
   getPackageManagerManifestValue,
@@ -31,6 +33,7 @@ type CreateTemplateContext = {
   packageManager?: PackageManager;
   packageManagerManifest: string | null;
   skillAgents: readonly AgentSkillTarget[];
+  region: ProjectRegion;
   tsdownEntry: string | null;
 };
 
@@ -45,6 +48,8 @@ export type ScaffoldCreateTemplateOptions = {
   packageManagerVersion?: PackageManagerVersion;
   /** Agents whose skill files the project gets; defaults to all of them. */
   skillAgents?: readonly AgentSkillTarget[];
+  /** The `prismaCloud({ region })` value; defaults to us-east-1. */
+  region?: ProjectRegion;
 };
 
 const tsdownEntries: Partial<Record<CreateTemplate, string>> = {
@@ -65,6 +70,7 @@ function createTemplateContext(options: ScaffoldCreateTemplateOptions): CreateTe
     packageManagerManifest:
       getPackageManagerManifestValue(options.packageManager, options.packageManagerVersion) ?? null,
     skillAgents: options.skillAgents ?? agentSkillTargets,
+    region: options.region ?? DEFAULT_PROJECT_REGION,
     tsdownEntry: tsdownEntries[options.template] ?? null,
   };
 }

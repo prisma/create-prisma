@@ -49,6 +49,7 @@ export const CreateFailureReasonSchema = Schema.Literals([
   "workspace_selection_failed",
   "project_lookup_failed",
   "project_name_collision",
+  "project_region_mismatch",
   "build_failed",
   "composer_deploy_failed",
   "unexpected_error",
