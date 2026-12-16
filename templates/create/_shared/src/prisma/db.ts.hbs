@@ -2,6 +2,7 @@
 import postgres from "@prisma/orm-postgres/runtime";
 import { contractFromJson } from "@prisma/orm-postgres/static";
 
+import "dotenv/config";
 import "temporal-polyfill/global";
 
 import service from "{{#if (eq template "turborepo")}}../../../service.ts{{else}}../../service.ts{{/if}}";
@@ -10,20 +11,24 @@ import contractJson from "./{{#if (eq authoring "typescript")}}generated/{{/if}}
 
 export const contract = contractFromJson<Contract>(contractJson);
 
-function loadComposerDatabase() {
+// Add extensions and middleware here: the client gets them with and without Prisma Composer.
+const clientOptions = {};
+
+function connect() {
+  let composerError: unknown;
   try {
-    return service.load().database.client;
-  } catch {
-    return undefined;
+    return service.load().database.clientWith(clientOptions);
+  } catch (error) {
+    composerError = error;
   }
+  const url = process.env.DATABASE_URL;
+  if (url) return postgres({ contract, url, ...clientOptions });
+  return withoutConnection(composerError);
 }
 
-export const db =
-  loadComposerDatabase() ??
-  (process.env.DATABASE_URL
-    ? postgres({ contract, url: process.env.DATABASE_URL })
-    : postgres({ contract }));
+export const db = connect();
 {{else}}
+import "dotenv/config";
 import "temporal-polyfill/global";
 
 import mongo from "@prisma/orm-mongo/runtime";
@@ -35,15 +40,35 @@ import contractJson from "./{{#if (eq authoring "typescript")}}generated/{{/if}}
 
 export const contract = contractFromJson<Contract>(contractJson);
 
-function getDatabaseUrl(): string | undefined {
+function databaseUrl() {
   try {
-    return service.input().databaseUrl.expose();
-  } catch {
-    return process.env.DATABASE_URL;
+    return { url: service.input().databaseUrl.expose() };
+  } catch (error) {
+    return { url: process.env.DATABASE_URL, composerError: error };
   }
 }
 
-const databaseUrl = getDatabaseUrl();
+function connect() {
+  const { url, composerError } = databaseUrl();
+  return url ? mongo({ contract, url }) : withoutConnection(composerError);
+}
 
-export const db = databaseUrl ? mongo({ contract, url: databaseUrl }) : mongo({ contract });
+export const db = connect();
 {{/if}}
+
+// A build imports this file without a database, so the error waits for the first use of `db`.
+function withoutConnection(composerError: unknown): never {
+  const error = new Error(
+    "No database connection: DATABASE_URL is not set, and the app is not running under Prisma Composer. Set DATABASE_URL in .env, or start the app with its `dev:composer` script.",
+    { cause: composerError },
+  );
+  return new Proxy(
+    {},
+    {
+      get(_target, property) {
+        if (typeof property === "symbol" || property === "then") return undefined;
+        throw error;
+      },
+    },
+  ) as never;
+}

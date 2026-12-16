@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { definePrismaConfig } from "prisma/config";
 {{#if (eq provider "postgres")}}
 import { defineConfig as ormConfig{{#unless (eq authoring "typescript")}}, postgres17, postgresDriver{{/unless}} } from "@prisma/orm-postgres/config";

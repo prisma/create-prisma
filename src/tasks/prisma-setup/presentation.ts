@@ -43,9 +43,9 @@ export function buildNextSteps(
   const nextSteps = [...(options.prependNextSteps ?? [])];
   if (context.databaseProvider === "mongo") {
     nextSteps.push({
-      command: "Set MONGODB_URL in your environment",
+      command: "Set MONGODB_URL for Prisma Composer",
       description:
-        "The app reads this secret when it starts. Set it in your shell for local runs and on Prisma Cloud before deploying.",
+        "dev:composer and deploys connect with MONGODB_URL; the dev script uses DATABASE_URL from .env. Set MONGODB_URL in your shell for local Composer runs and on Prisma Cloud before deploying.",
     });
   }
   if (options.includeDevNextStep) {

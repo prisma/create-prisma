@@ -140,7 +140,7 @@ export const writePrismaDependenciesEffect = Effect.fn("Dependencies.writePrisma
   options: { skillsSync?: boolean; template?: CreateTemplate } = {},
 ) {
   const ormPackages = [getDbPackages(provider), ...getOrmPlatformPackages(provider)];
-  const databaseDependencies = [...ormPackages, "temporal-polyfill"];
+  const databaseDependencies = [...ormPackages, "dotenv", "temporal-polyfill"];
   const databaseDevDependencies: string[] = [];
   const devDependencies = ["@types/node", "prisma"];
   if (provider === "postgres") {
@@ -151,7 +151,7 @@ export const writePrismaDependenciesEffect = Effect.fn("Dependencies.writePrisma
   if (provider === "mongo") databaseDependencies.push("arktype", "mongodb");
   const dependencies =
     options.template === "turborepo"
-      ? [...ormPackages, ...(provider === "mongo" ? ["arktype"] : [])]
+      ? [...ormPackages, "dotenv", ...(provider === "mongo" ? ["arktype"] : [])]
       : [...databaseDependencies];
   const turborepo = options.template === "turborepo";
   yield* addPackageDependencyEffect({
