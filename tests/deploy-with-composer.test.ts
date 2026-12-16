@@ -133,9 +133,10 @@ describe("ensureProjectNameAvailable", () => {
   };
 
   const projectWithServices =
-    (servicesByBranch: Record<string, string[]>) => (args: readonly string[]) => {
+    (servicesByBranch: Record<string, string[]>, project: object = appProject) =>
+    (args: readonly string[]) => {
       if (args[0] === "project" && args[1] === "show") {
-        return success({ workspace, project: appProject });
+        return success({ workspace, project });
       }
       if (args[0] === "branch") {
         return success({ branches: Object.keys(servicesByBranch).map((name) => ({ name })) });
@@ -198,6 +199,12 @@ describe("ensureProjectNameAvailable", () => {
       reason: "project_region_mismatch",
     });
     expect((error as CreateFailure).message).toContain("--region us-east-1");
+  });
+
+  test("allows the empty project made for the app in any region when the project has no region", async () => {
+    const { id, name } = appProject;
+    const { error } = await check(projectWithServices({ main: [] }, { id, name }), "eu-central-1");
+    expect(error).toBeUndefined();
   });
 });
 

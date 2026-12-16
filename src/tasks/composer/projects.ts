@@ -99,6 +99,7 @@ export const ensureProjectNameAvailable = Effect.fn("Deployment.ensureProjectNam
           message: `The Prisma project "${appProject.name}" (${appProject.id}) in ${workspaceLabel} already has services for the app "${options.appName}", so deploying would replace them. Choose a different project name or delete the existing project in Prisma Console, then retry.`,
         });
       }
+      // A project with no region has none to keep, so the app goes to the configured region.
       if (appProject.defaultRegion && appProject.defaultRegion !== options.region) {
         return yield* new CreateFailure({
           stage: "check_project_name",
