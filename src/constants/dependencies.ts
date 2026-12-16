@@ -34,6 +34,7 @@ export const dependencyVersionMap = {
   "@vitejs/devtools": "0.7.6",
   alchemy: "2.0.0-beta.87",
   arktype: "^2.2.9",
+  dotenv: "^18.0.10",
   effect: "4.1.4",
   mongodb: "^7.7.0",
   "mongodb-memory-server": "^12.0.0",

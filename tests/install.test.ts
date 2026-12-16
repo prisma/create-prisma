@@ -153,6 +153,7 @@ describe("writePrismaDependencies", () => {
         "@prisma/orm-target-mongo": dependencyVersionMap["@prisma/orm-target-mongo"],
         "@prisma/orm-toolchain": dependencyVersionMap["@prisma/orm-toolchain"],
         arktype: dependencyVersionMap.arktype,
+        dotenv: dependencyVersionMap.dotenv,
         mongodb: dependencyVersionMap.mongodb,
         "temporal-polyfill": dependencyVersionMap["temporal-polyfill"],
       });
@@ -176,6 +177,7 @@ describe("writePrismaDependencies", () => {
           "@prisma/orm-target-postgres",
           "@prisma/orm-toolchain",
           "alchemy",
+          "dotenv",
           "effect",
           "pg",
           "temporal-polyfill",
@@ -206,6 +208,7 @@ describe("writePrismaDependencies", () => {
           "@prisma/orm-toolchain",
           "alchemy",
           "arktype",
+          "dotenv",
           "effect",
           "mongodb",
           "pg",
@@ -267,6 +270,7 @@ describe("writePrismaDependencies", () => {
             "@prisma/orm-target-postgres",
             "@prisma/orm-toolchain",
             "alchemy",
+            "dotenv",
             "effect",
             "pg",
             "temporal-polyfill",
@@ -289,6 +293,7 @@ describe("writePrismaDependencies", () => {
             "@prisma/orm-postgres",
             "@prisma/orm-target-postgres",
             "@prisma/orm-toolchain",
+            "dotenv",
             "pg",
             "temporal-polyfill",
           ]),
@@ -312,6 +317,7 @@ describe("writePrismaDependencies", () => {
             "@prisma/orm-toolchain",
             "alchemy",
             "arktype",
+            "dotenv",
             "effect",
             "mongodb",
             "pg",
@@ -328,6 +334,7 @@ describe("writePrismaDependencies", () => {
             "@prisma/orm-mongo",
             "@prisma/orm-target-mongo",
             "@prisma/orm-toolchain",
+            "dotenv",
             "arktype",
             "mongodb",
             "temporal-polyfill",
@@ -665,6 +672,21 @@ describe("generated templates", () => {
               expect(tsconfig).toContain('"node"');
               expect(serviceSource).toContain("compute({");
               expect(dbSource).not.toContain(".connect(");
+              expect(dbSource.startsWith('import "dotenv/config";')).toBe(true);
+              expect(prismaConfig.startsWith('import "dotenv/config";')).toBe(true);
+              expect(dbPackageJson.dependencies?.dotenv).toBe(dependencyVersionMap.dotenv);
+              if (provider === "postgres") {
+                expect(dbSource).toContain("No database connection: DATABASE_URL is not set");
+              }
+              if (template === "turborepo") {
+                const serverPackageJson = await readPackageJson(
+                  path.join(projectDir, "apps/server"),
+                );
+                expect(serverPackageJson.scripts?.dev).toContain("--env-file-if-exists=../../.env");
+                expect(serverPackageJson.scripts?.start).toContain(
+                  "--env-file-if-exists=../../.env",
+                );
+              }
               expect(seedSource).not.toContain("connect");
               expect(seedSource).toContain("export function seed()");
               expect(usersSource).toContain("await seed()");

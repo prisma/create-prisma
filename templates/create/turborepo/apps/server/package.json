@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
     "build": "tsdown",
-    "start": "node dist/server.mjs",
+    "start": "node --env-file-if-exists=../../.env dist/server.mjs",
     "typecheck": "tsc --noEmit"
   },
   "engines": {
