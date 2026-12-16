@@ -512,6 +512,25 @@ describe("generated templates", () => {
     }
   });
 
+  test("writes the --region choice to prismaCloud() in prisma.config.ts", async () => {
+    const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-region-"));
+    try {
+      await scaffoldCreateTemplate({
+        projectDir,
+        projectName: "region-app",
+        template: "minimal",
+        provider: "postgres",
+        authoring: "psl",
+        packageManager: "npm",
+        region: "eu-central-1",
+      });
+      const prismaConfig = await readFile(path.join(projectDir, "prisma.config.ts"), "utf8");
+      expect(prismaConfig).toContain('prismaCloud({ region: "eu-central-1" })');
+    } finally {
+      await rm(projectDir, { recursive: true, force: true });
+    }
+  });
+
   test("declares the detected npm when it runs on every supported Node.js release, else npm 10.9.3", async () => {
     for (const [packageManagerVersion, expected] of [
       [{ version: "10.9.7", parts: [10, 9, 7] }, "npm@10.9.7"],

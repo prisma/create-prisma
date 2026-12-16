@@ -39,6 +39,7 @@ const expectedRejectionReasons = new Set<CreateFailureReason>([
   "workspace_missing",
   "workspace_mismatch",
   "project_name_collision",
+  "project_region_mismatch",
 ]);
 
 function getFailureClass(reason: CreateFailureReason): "expected_rejection" | "technical_failure" {

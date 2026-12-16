@@ -40,10 +40,20 @@ Compute. You need a Prisma account; the CLI asks you to sign in if you haven't.
 
 Choose no to deploy later with the generated `deploy` script.
 
-New apps explicitly use `us-east-1` in the Composer section of `prisma.config.ts`. Change the
-`prismaCloud({ region })` option before deploying if you need another region.
-Composer requires a region when creating a new project; leaving it unspecified
-only works when deploying into an existing project whose region can be inherited.
+New apps set a region in the Composer section of `prisma.config.ts`: `prismaCloud({ region })`.
+It is `us-east-1` unless you pass `--region <id>`, where `<id>` is one of `us-east-1`,
+`us-west-1`, `eu-west-3`, `eu-central-1`, `ap-northeast-1` or `ap-southeast-1`. You can also
+change the option before deploying. Composer requires a region when creating a new project; leaving
+it unspecified only works when deploying into an existing project whose region can be inherited.
+
+The deploy creates a Prisma project named after the app. Before it builds, it checks the workspace:
+
+- If a project was made for this app (its `logicalId` is the app name) and has no services yet,
+  the app deploys into that project. The region in `prisma.config.ts` must match the project's
+  region; if it does not, the deploy stops and names the `--region` to pass.
+- If that project already has services, or another project has the app name as its display name,
+  the deploy stops, so it never replaces an existing app. Choose a different name or delete the
+  project in Prisma Console.
 
 When multiple Prisma workspace sessions are available, the CLI asks which workspace should receive
 the deployment. For unattended usage, pass `--workspace <id-or-name>` or omit it to use the active
@@ -73,6 +83,7 @@ PostgreSQL and MongoDB are supported with PSL or TypeScript contract authoring. 
 - `--package-manager npm|pnpm|yarn|bun`
 - `--deploy` / `--no-deploy`
 - `--workspace <id-or-name>`
+- `--region <id>`: region of the Prisma project the deploy creates (default: `us-east-1`)
 - `--skills <agents>|none`: agents to install skill files for, comma-separated from `claude`, `cursor`, `agents`, `devin` (default: all). `--skills none` writes no `.claude/`, `.cursor/`, `.agents/`, or `.devin/` directories, no `postinstall` hook, and no `skills:sync` script, and records `skills: { agents: [] }` in `prisma.config.ts`. Interactive runs ask instead.
 - `--yes`
 - `--force`: overwrite generated starter and Prisma files in a non-empty directory. This replaces existing Prisma config, contract, and database-client files; back up edits first. A non-empty standard `migrations` path is protected: use a new directory for a fresh starter, or continue working in the existing project with the Prisma CLI. Custom migration paths are not detected.

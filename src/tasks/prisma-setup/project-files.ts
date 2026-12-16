@@ -1,6 +1,8 @@
 import { Effect, FileSystem } from "effect";
 import path from "node:path";
 
+import { appendGitignoreLines } from "../../utils/gitignore";
+
 export const ensureGitignoreEntry = Effect.fn("PrismaSetup.ensureGitignoreEntry")(function* (
   projectDir: string,
   entry: string,
@@ -8,10 +10,8 @@ export const ensureGitignoreEntry = Effect.fn("PrismaSetup.ensureGitignoreEntry"
   const fs = yield* FileSystem.FileSystem;
   const gitignorePath = path.join(projectDir, ".gitignore");
   const existing = (yield* fs.exists(gitignorePath)) ? yield* fs.readFileString(gitignorePath) : "";
-  const entries = existing.split(/\r?\n/).map((line) => line.trim());
-  if (entries.includes(entry) || entries.includes(`/${entry}`)) return;
-  const separator = existing.length > 0 && !existing.endsWith("\n") ? "\n" : "";
-  yield* fs.writeFileString(gitignorePath, `${existing}${separator}${entry}\n`);
+  const updated = appendGitignoreLines(existing, [entry]);
+  if (updated !== existing) yield* fs.writeFileString(gitignorePath, updated);
 });
 
 export const ensureMongoEnvironment = Effect.fn("PrismaSetup.ensureMongoEnvironment")(function* (

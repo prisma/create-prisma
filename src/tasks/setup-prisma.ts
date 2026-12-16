@@ -119,6 +119,7 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
           authoring: context.authoring,
           packageManager: context.packageManager,
           skillAgents: context.skillAgents,
+          ...(context.region ? { region: context.region } : {}),
         });
         yield* ensureComposerTypeScriptOptions(projectDir);
         if (context.databaseProvider === "mongo") yield* ensureMongoEnvironment(projectDir);
@@ -211,6 +212,7 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
         allowInteractiveLogin: !context.json,
         json: context.json,
         ...(context.workspace ? { workspace: context.workspace } : {}),
+        ...(context.region ? { region: context.region } : {}),
       })
     : null;
 

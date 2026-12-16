@@ -1,0 +1,82 @@
+import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { scaffoldCreateFrameworkTemplate } from "../src/templates/render-create-template";
+import { createTemplates } from "../src/types";
+
+const templatesRoot = path.join(import.meta.dir, "..", "templates");
+
+test("no template ships a .gitignore, which npm leaves out of the package", async () => {
+  const entries = await readdir(templatesRoot, { recursive: true });
+  expect(entries.filter((entry) => path.basename(entry) === ".gitignore")).toEqual([]);
+});
+
+test.each([...createTemplates])(
+  "the %s template writes its ignore file as .gitignore",
+  async (template) => {
+    const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-template-"));
+    try {
+      await scaffoldCreateFrameworkTemplate({
+        projectDir,
+        projectName: "app",
+        template,
+        provider: "postgres",
+        authoring: "psl",
+        packageManager: "npm",
+      });
+      expect(existsSync(path.join(projectDir, "gitignore"))).toBe(false);
+      expect(await readFile(path.join(projectDir, ".gitignore"), "utf8")).toContain("node_modules");
+    } finally {
+      await rm(projectDir, { recursive: true, force: true });
+    }
+  },
+);
+
+test.each([
+  ["npm", 'tsdown --watch --on-success "node dist/server.mjs"'],
+  ["bun", "bun --watch src/main.ts"],
+] as const)(
+  "the Nest dev script under %s compiles with decorator metadata",
+  async (packageManager, devScript) => {
+    const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-template-"));
+    try {
+      await scaffoldCreateFrameworkTemplate({
+        projectDir,
+        projectName: "app",
+        template: "nest",
+        provider: "postgres",
+        authoring: "psl",
+        packageManager,
+      });
+      const packageJson = JSON.parse(await readFile(path.join(projectDir, "package.json"), "utf8"));
+      expect(packageJson.scripts.dev).toBe(devScript);
+    } finally {
+      await rm(projectDir, { recursive: true, force: true });
+    }
+  },
+);
+
+test("an existing .gitignore keeps its lines and gains the template's missing ones", async () => {
+  const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-template-"));
+  try {
+    await writeFile(path.join(projectDir, ".gitignore"), "secrets.txt\nnode_modules");
+    await scaffoldCreateFrameworkTemplate({
+      projectDir,
+      projectName: "app",
+      template: "next",
+      provider: "postgres",
+      authoring: "psl",
+      packageManager: "npm",
+    });
+    const lines = (await readFile(path.join(projectDir, ".gitignore"), "utf8")).split("\n");
+    expect(lines.slice(0, 2)).toEqual(["secrets.txt", "node_modules"]);
+    expect(lines).toContain(".env*");
+    expect(lines.filter((line) => line.replace(/^\//, "") === "node_modules")).toHaveLength(1);
+    expect(lines.filter((line) => line.startsWith("#"))).toEqual([]);
+  } finally {
+    await rm(projectDir, { recursive: true, force: true });
+  }
+});
