@@ -7,6 +7,7 @@ import { getErrorMessage, redactSecrets } from "../utils/errors";
 import { getLocalPackageBinaryArgs, getPackageExecutionArgs } from "../utils/package-manager";
 
 const PrismaCliNextActionSchema = Schema.Struct({
+  kind: Schema.String,
   label: Schema.String,
   command: Schema.optionalKey(Schema.String),
   commands: Schema.optionalKey(Schema.Array(Schema.String)),

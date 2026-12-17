@@ -242,12 +242,18 @@ describe("non-empty target directory", () => {
       operation: "orm_init",
       project: { name: "shop", path: path.join(rootDir, "shop") },
     });
-    expect(result).toHaveProperty("initialization", {
-      result: ormInitResult,
-      warnings: ["tsconfig.json was left unchanged: it already sets moduleResolution"],
+    expect(result).toMatchObject({
+      initialization: ormInitResult,
+      warnings: [
+        {
+          code: "CLI.INIT_WARNING",
+          summary: "tsconfig.json was left unchanged",
+          why: "it already sets moduleResolution",
+        },
+      ],
       nextActions: [
-        { label: "Emit the contract", command: "prisma contract emit" },
-        { label: "Edit your schema" },
+        { kind: "run-command", label: "Emit the contract", command: "prisma contract emit" },
+        { kind: "edit-file", label: "Edit your schema" },
       ],
     });
     expect(warn.mock.calls.map(([message]) => message)).toContain(

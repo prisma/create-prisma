@@ -505,13 +505,24 @@ describe("createBaselineMigration", () => {
     expect(JSON.stringify(outcome)).toContain(npmRefSetAdvice(migrationDir));
   });
 
-  test("fails with the command to finish when the plan reports a contract that is not a string", async () => {
+  test("keeps the reported directory when the plan's result cannot be read", async () => {
+    const { commands, outcome } = await runWith(
+      planResponse(offContractPlan({ to: 42, path: migrationDir })),
+    );
+    expect(commands).toHaveLength(1);
+    expect(outcome._tag).toBe("Failure");
+    const failure = JSON.stringify(outcome);
+    expect(failure).toContain(`The baseline migration was written to ${migrationDir}`);
+    expect(failure).toContain(npmRefSetAdvice(migrationDir));
+  });
+
+  test("does not claim a migration was written when the plan reports no directory", async () => {
     const { commands, outcome } = await runWith(planResponse(offContractPlan({ to: 42 })));
     expect(commands).toHaveLength(1);
     expect(outcome._tag).toBe("Failure");
-    expect(JSON.stringify(outcome)).toContain(
-      npmRefSetAdvice("<the migration directory under migrations/app>"),
-    );
+    const failure = JSON.stringify(outcome);
+    expect(failure).not.toContain("was written");
+    expect(failure).toContain(npmRefSetAdvice("<the migration directory under migrations/app>"));
   });
 
   test("fails with the command to finish when setting the ref fails", async () => {

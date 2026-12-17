@@ -71,26 +71,28 @@ export const CreateCommandSuccessResultSchema = Schema.Struct({
 });
 export type CreateCommandSuccessResult = typeof CreateCommandSuccessResultSchema.Type;
 
-export const OrmInitNextActionSchema = Schema.Struct({
+export const NextActionSchema = Schema.Struct({
+  kind: Schema.String,
   label: Schema.String,
   command: Schema.optionalKey(Schema.String),
   commands: Schema.optionalKey(Schema.Array(Schema.String)),
   url: Schema.optionalKey(Schema.String),
 });
 
-export const OrmInitializationSchema = Schema.Struct({
-  result: Schema.Unknown,
-  warnings: Schema.Array(Schema.String),
-  nextActions: Schema.Array(OrmInitNextActionSchema),
+export const WarningSchema = Schema.Struct({
+  code: Schema.String,
+  summary: Schema.String,
+  why: Schema.optionalKey(Schema.String),
 });
-export type OrmInitialization = typeof OrmInitializationSchema.Type;
 
 export const CreateCommandInitializedResultSchema = Schema.Struct({
   schemaVersion: Schema.Literal(CREATE_PRISMA_RESULT_SCHEMA_VERSION),
   ok: Schema.Literal(true),
   operation: Schema.Literal("orm_init"),
   project: Schema.Struct({ name: Schema.String, path: Schema.String }),
-  initialization: OrmInitializationSchema,
+  initialization: Schema.Unknown,
+  nextActions: Schema.Array(NextActionSchema),
+  warnings: Schema.Array(WarningSchema),
 });
 export type CreateCommandInitializedResult = typeof CreateCommandInitializedResultSchema.Type;
 
