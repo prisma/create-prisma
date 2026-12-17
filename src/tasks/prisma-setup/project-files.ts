@@ -50,3 +50,19 @@ export const ensureComposerTypeScriptOptions = Effect.fn(
   }
   yield* fs.writeFileString(tsconfigPath, updated);
 });
+
+// Prisma Postgres runs PostgreSQL 17; `prisma orm init` writes the newest version's list.
+export const requirePrismaPostgresVersion = Effect.fn("PrismaSetup.requirePrismaPostgresVersion")(
+  function* (contractPath: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const contract = yield* fs.readFileString(contractPath);
+    const versionInclusion = /^(\s*)\+postgres\d+\s*$/m;
+    if (!versionInclusion.test(contract)) {
+      return yield* Effect.fail(
+        new Error(`${contractPath} has no PostgreSQL version in its capabilities block.`),
+      );
+    }
+    const updated = contract.replace(versionInclusion, "$1+postgres17");
+    if (updated !== contract) yield* fs.writeFileString(contractPath, updated);
+  },
+);

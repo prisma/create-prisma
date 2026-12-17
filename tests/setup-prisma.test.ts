@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, FileSystem } from "effect";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -30,6 +30,19 @@ import {
   schemaErrors,
   skillsInitResult,
 } from "./prisma-json";
+
+const initContract = `// use prisma-8
+
+capabilities {
+  +postgres18
+  +postgresDriver
+}
+`;
+
+async function writeInitContract(projectDir: string, contract = initContract) {
+  await mkdir(path.join(projectDir, "src/prisma"), { recursive: true });
+  await writeFile(path.join(projectDir, "src/prisma/contract.prisma"), contract);
+}
 
 async function withTempProject<T>(run: (projectDir: string) => Promise<T>): Promise<T> {
   const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-setup-"));
@@ -350,6 +363,7 @@ describe("Prisma setup commands", () => {
         { json: true, deploy: false, packageManager: "npm" },
         { projectDir },
       );
+      await writeInitContract(projectDir);
       const commands: CommandSpec[] = [];
       const runner = {
         run: (spec: CommandSpec) => {
@@ -384,6 +398,43 @@ describe("Prisma setup commands", () => {
         "--no-interactive",
       ]);
       expect(commands[2]?.args.filter((arg) => arg === "--no-interactive")).toHaveLength(1);
+    });
+  });
+
+  test("sets a new Postgres schema's capabilities to PostgreSQL 17, which Prisma Postgres runs", async () => {
+    await withTempProject(async (projectDir) => {
+      const context = await collectPrismaSetupContext(
+        {
+          json: true,
+          deploy: false,
+          packageManager: "npm",
+          provider: "postgres",
+          authoring: "psl",
+        },
+        { projectDir },
+      );
+      const runner = {
+        run: () =>
+          Effect.succeed({
+            exitCode: 0,
+            stdout: prismaSuccess("orm.init", ormInitResult),
+            stderr: "",
+          }),
+        runChecked: () => Effect.die("Expected structured Prisma execution"),
+      };
+      const init = runPrismaInit(context, projectDir).pipe(
+        Effect.provideService(CommandRunner, runner),
+      );
+
+      await writeInitContract(projectDir);
+      await applicationRuntime.runPromise(init);
+      expect(await readFile(path.join(projectDir, "src/prisma/contract.prisma"), "utf8")).toBe(
+        initContract.replace("+postgres18", "+postgres17"),
+      );
+
+      await writeInitContract(projectDir, "// use prisma-8\n");
+      const error = await applicationRuntime.runPromise(init.pipe(Effect.flip));
+      expect(String(error)).toContain("has no PostgreSQL version in its capabilities block");
     });
   });
 

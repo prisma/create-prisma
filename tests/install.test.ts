@@ -683,13 +683,7 @@ describe("generated templates", () => {
                 expect(moduleSource).toContain(
                   'name === "production" ? "production" : "@contract"',
                 );
-                if (authoring === "psl") {
-                  expect(prismaConfig).toContain(
-                    "requiredCapabilities: [...postgres17, ...postgresDriver]",
-                  );
-                } else {
-                  expect(prismaConfig).not.toContain("requiredCapabilities");
-                }
+                expect(prismaConfig).not.toContain("requiredCapabilities");
                 expect(dbPackageJson.dependencies?.pg).toBe(dependencyVersionMap.pg);
               } else {
                 expect(moduleSource).toContain('import { appRoot } from "@prisma/composer";');

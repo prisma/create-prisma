@@ -25,6 +25,7 @@ import {
   runPrismaJsonResultEffect,
   runPrismaJsonEnvelopeEffect,
 } from "../prisma-cli";
+import { requirePrismaPostgresVersion } from "./project-files";
 import type { PrismaSetupContext } from "./types";
 import type { ExistingAppContext } from "../../commands/create-context";
 
@@ -104,6 +105,11 @@ export const runPrismaInit = Effect.fn("PrismaSetup.init")(function* (
     getContractPath(context.authoring, template),
     "--skip-install",
   ]);
+  if (context.databaseProvider === "postgres" && context.authoring === "psl") {
+    yield* requirePrismaPostgresVersion(
+      path.join(projectDir, getContractPath(context.authoring, template)),
+    );
+  }
 });
 
 export const initializeAgentSkills = Effect.fn("PrismaSetup.initializeSkills")(function* (
