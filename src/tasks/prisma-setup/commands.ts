@@ -16,6 +16,7 @@ import { CommandExecutionError } from "../../services/command-runner";
 import {
   getLocalPackageBinaryArgs,
   getLocalPackageBinaryCommand,
+  getPackageExecutionArgs,
 } from "../../utils/package-manager";
 import { redactSecrets } from "../../utils/errors";
 import {
@@ -64,7 +65,11 @@ export const runPrismaCli = Effect.fn("PrismaSetup.runCli")(function* (
   projectDir: string,
   args: string[],
 ) {
-  const invocation = getLocalPackageBinaryArgs(context.packageManager, "prisma", args);
+  // Nothing is installed on the scaffold-only path, so the CLI is fetched on demand.
+  const cliPackage = context.skipInstall ? PRISMA_PLATFORM_CLI_PACKAGE : undefined;
+  const invocation = cliPackage
+    ? getPackageExecutionArgs(context.packageManager, [cliPackage, ...args])
+    : getLocalPackageBinaryArgs(context.packageManager, "prisma", args);
   yield* Effect.sync(() => {
     if (context.verbose) {
       log.step([invocation.command, ...invocation.args].join(" "), { output: context.output });
@@ -74,6 +79,7 @@ export const runPrismaCli = Effect.fn("PrismaSetup.runCli")(function* (
     packageManager: context.packageManager,
     projectDir,
     args,
+    ...(cliPackage ? { cliPackage } : {}),
     env: { ...process.env, CI: "1" },
     ...(context.verbose
       ? {

@@ -14,6 +14,7 @@ import {
   parsePrismaCliEnvelope,
   PrismaCliCommandError,
 } from "../src/tasks/deploy-with-composer";
+import { ensureProjectNameAvailable } from "../src/tasks/composer/projects";
 import { getErrorMessage, redactSecrets } from "../src/utils/errors";
 
 describe("redactSecrets", () => {
@@ -79,6 +80,131 @@ describe("findProjectNameCollisions", () => {
 
   test("does not treat a differently-cased name as the same project", () => {
     expect(findProjectNameCollisions([{ id: "proj_upper", name: "My-App" }], "my-app")).toEqual([]);
+  });
+});
+
+describe("ensureProjectNameAvailable", () => {
+  const workspace = { id: "wksp_1", name: "Acme" };
+  const appProject = { id: "proj_app", name: "My App", defaultRegion: "us-east-1" };
+  const notFound = {
+    exitCode: 1,
+    stdout: JSON.stringify({
+      ok: false,
+      error: { code: "ADDRESS.NOT_FOUND", summary: 'No Project for app "my-app"' },
+    }),
+    stderr: "",
+  };
+  const success = (result: unknown) => ({
+    exitCode: 0,
+    stdout: JSON.stringify({ ok: true, result }),
+    stderr: "",
+  });
+
+  const check = async (
+    respond: (args: readonly string[]) => ReturnType<typeof success> | typeof notFound,
+    region: "us-east-1" | "eu-central-1" = "us-east-1",
+  ) => {
+    const calls: string[] = [];
+    const exit = await applicationRuntime.runPromiseExit(
+      ensureProjectNameAvailable({
+        appName: "my-app",
+        packageManager: "npm",
+        projectDir: process.cwd(),
+        workspace,
+        region,
+      }).pipe(
+        Effect.provideService(CommandRunner, {
+          run: (spec) =>
+            Effect.sync(() => {
+              const args = spec.args.slice(spec.args.indexOf("prisma") + 1);
+              calls.push(
+                args.filter((arg) => !arg.startsWith("--") || arg === "--branch").join(" "),
+              );
+              return respond(args);
+            }),
+          runChecked: () => Effect.die("Not used"),
+        }),
+      ),
+    );
+    return {
+      calls,
+      error: Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined,
+    };
+  };
+
+  const projectWithServices =
+    (servicesByBranch: Record<string, string[]>, project: object = appProject) =>
+    (args: readonly string[]) => {
+      if (args[0] === "project" && args[1] === "show") {
+        return success({ workspace, project });
+      }
+      if (args[0] === "branch") {
+        return success({ branches: Object.keys(servicesByBranch).map((name) => ({ name })) });
+      }
+      if (args[0] === "service") {
+        const branch = args[args.indexOf("--branch") + 1] ?? "";
+        return success({
+          services: (servicesByBranch[branch] ?? []).map((id) => ({ id, name: id })),
+        });
+      }
+      throw new Error(`Unexpected command: ${args.join(" ")}`);
+    };
+
+  test("allows a new project when no project has the app name", async () => {
+    const { calls, error } = await check((args) =>
+      args[1] === "show" ? notFound : success({ items: [{ id: "proj_other", name: "other-app" }] }),
+    );
+    expect(error).toBeUndefined();
+    expect(calls).toEqual(["project show @my-app", "project list"]);
+  });
+
+  test("refuses a project that only shares the app name as its display name", async () => {
+    const { error } = await check((args) =>
+      args[1] === "show" ? notFound : success({ items: [{ id: "proj_named", name: "my-app" }] }),
+    );
+    expect(error).toBeInstanceOf(CreateFailure);
+    expect(error).toMatchObject({
+      stage: "check_project_name",
+      reason: "project_name_collision",
+    });
+    expect((error as CreateFailure).message).toContain("proj_named");
+  });
+
+  test("allows the empty project made for the app", async () => {
+    const { calls, error } = await check(projectWithServices({ main: [], preview: [] }));
+    expect(error).toBeUndefined();
+    expect(calls).toEqual([
+      "project show @my-app",
+      "branch list proj_app",
+      "service list proj_app --branch main",
+      "service list proj_app --branch preview",
+    ]);
+  });
+
+  test("refuses the app's project when any branch has a service", async () => {
+    const { error } = await check(projectWithServices({ main: [], preview: ["svc_1"] }));
+    expect(error).toBeInstanceOf(CreateFailure);
+    expect(error).toMatchObject({
+      stage: "check_project_name",
+      reason: "project_name_collision",
+    });
+    expect((error as CreateFailure).message).toContain("already has services");
+  });
+
+  test("refuses the empty project made for the app when its region differs", async () => {
+    const { error } = await check(projectWithServices({ main: [] }), "eu-central-1");
+    expect(error).toBeInstanceOf(CreateFailure);
+    expect(error).toMatchObject({
+      stage: "check_project_name",
+      reason: "project_region_mismatch",
+    });
+    expect((error as CreateFailure).message).toContain("--region us-east-1");
+  });
+
+  test("allows the empty project made for the app in any region when the project has no region", async () => {
+    const { id, name } = appProject;
+    const { error } = await check(projectWithServices({ main: [] }, { id, name }), "eu-central-1");
+    expect(error).toBeUndefined();
   });
 });
 

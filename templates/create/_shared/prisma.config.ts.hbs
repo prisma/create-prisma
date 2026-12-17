@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { definePrismaConfig } from "prisma/config";
 {{#if (eq provider "postgres")}}
 import { defineConfig as ormConfig{{#unless (eq authoring "typescript")}}, postgres17, postgresDriver{{/unless}} } from "@prisma/orm-postgres/config";
@@ -37,7 +38,7 @@ export default definePrismaConfig({
   }),
   composer: composer({
     entry: "./module.ts",
-    extensions: [prismaCloud({ region: "us-east-1" }), nodeBuild(){{#if (eq template "next")}}, nextjsBuild(){{/if}}],
+    extensions: [prismaCloud({ region: "{{region}}" }), nodeBuild(){{#if (eq template "next")}}, nextjsBuild(){{/if}}],
     state: prismaState(),
   }),
 });

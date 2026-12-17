@@ -11,7 +11,7 @@ import {
 } from "../create-outcome";
 import type { ComposerDeployResult } from "../result";
 import { applicationRuntime } from "../runtime";
-import type { PackageManager } from "../types";
+import { DEFAULT_PROJECT_REGION, type PackageManager, type ProjectRegion } from "../types";
 import { getErrorMessage, redactSecrets } from "../utils/errors";
 import { getLocalPackageBinaryCommand, getRunScriptArgs } from "../utils/package-manager";
 import { runSetupCommand } from "../utils/run-command";
@@ -46,6 +46,8 @@ type DeployOptions = {
   allowInteractiveLogin?: boolean;
   json?: boolean;
   workspace?: string;
+  /** The region written to `prismaCloud({ region })`; unset means the default region. */
+  region?: ProjectRegion;
 };
 
 export const deployNewProjectWithComposerEffect = Effect.fn("Deployment.deploy")(function* (
@@ -115,6 +117,7 @@ export const deployNewProjectWithComposerEffect = Effect.fn("Deployment.deploy")
         packageManager: options.packageManager,
         projectDir: options.projectDir,
         workspace: selectedWorkspace,
+        region: options.region ?? DEFAULT_PROJECT_REGION,
       }),
       "check_project_name",
       "project_lookup_failed",

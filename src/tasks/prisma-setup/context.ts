@@ -1,4 +1,4 @@
-import { cancel, confirm, isCancel, select } from "@clack/prompts";
+import { cancel, confirm, isCancel, log, select } from "@clack/prompts";
 import { Effect, Schema } from "effect";
 import path from "node:path";
 import type { Writable } from "node:stream";
@@ -140,7 +140,16 @@ const resolveRequestedAgentSkills = Effect.fn("PrismaSetup.resolveSkills")(funct
   });
 });
 
-const promptForDeployment = Effect.fn("Prompts.deployment")(function* (output: Writable) {
+export const deploymentPromptNote = (databaseProvider: DatabaseProvider) =>
+  databaseProvider === "postgres"
+    ? "Deploying creates a hosted Prisma Postgres database and puts your app live on Prisma Compute. Needs a Prisma account; you'll sign in if you aren't already."
+    : "Deploying puts your app live on Prisma Compute. Needs a Prisma account; you'll sign in if you aren't already.";
+
+const promptForDeployment = Effect.fn("Prompts.deployment")(function* (
+  databaseProvider: DatabaseProvider,
+  output: Writable,
+) {
+  yield* Effect.sync(() => log.info(deploymentPromptNote(databaseProvider), { output }));
   const value = yield* Effect.tryPromise(() =>
     confirm({ message: "Deploy to Prisma now?", initialValue: true, output }),
   );
@@ -157,6 +166,17 @@ export const collectPrismaSetupContextEffect = Effect.fn("PrismaSetup.collectCon
 ) {
   const projectDir = path.resolve(options.projectDir ?? process.cwd());
   const { json, output, useDefaults } = resolveExecutionSettings(input);
+  if (input.skipInstall === true && input.deploy === true) {
+    const message =
+      "--skip-install cannot be combined with --deploy: deploying builds the app, which needs its dependencies installed. Drop --deploy, or install first and deploy without --skip-install.";
+    yield* Effect.sync(() => cancel(message, { output }));
+    return yield* new CreateFailure({
+      stage: "collect_context",
+      reason: "invalid_input",
+      message,
+      errorReported: true,
+    });
+  }
   const requestedSkillAgents =
     input.skills === undefined
       ? undefined
@@ -176,7 +196,10 @@ export const collectPrismaSetupContextEffect = Effect.fn("PrismaSetup.collectCon
   const skillAgents: readonly AgentSkillTarget[] =
     requestedSkillAgents ?? (useDefaults ? agentSkillTargets : yield* promptForAgentSkills(output));
   const shouldDeploy =
-    input.deploy ?? (json ? true : useDefaults ? false : yield* promptForDeployment(output));
+    input.skipInstall === true
+      ? false
+      : (input.deploy ??
+        (json ? true : useDefaults ? false : yield* promptForDeployment(databaseProvider, output)));
   return {
     projectDir,
     verbose: input.verbose === true,
@@ -190,5 +213,6 @@ export const collectPrismaSetupContextEffect = Effect.fn("PrismaSetup.collectCon
     shouldDeploy,
     shouldPromptForWorkspace: !useDefaults,
     ...(input.workspace ? { workspace: input.workspace } : {}),
+    ...(input.region ? { region: input.region } : {}),
   } satisfies PrismaSetupContext;
 });

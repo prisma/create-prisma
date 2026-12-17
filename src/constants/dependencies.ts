@@ -13,7 +13,8 @@ export const dependencyVersionMap = {
   "@prisma/dev": "0.27.0",
   // Yarn apps list it as a dev dependency, as the CLI engine's peer. Must match the
   // version the prisma CLI depends on, so the CLI and the engine share one copy;
-  // `bun run check:pins` verifies that.
+  // `bun run check:pins` verifies that. Bump create-prisma's own devDependency with it: the
+  // --region list is type-checked against that SDK.
   "@prisma/management-api-sdk": "1.110.0",
   "@prisma/orm-family-mongo": "8.0.0-rc.28",
   "@prisma/orm-family-sql": "8.0.0-rc.28",
@@ -33,6 +34,7 @@ export const dependencyVersionMap = {
   "@vitejs/devtools": "0.7.6",
   alchemy: "2.0.0-beta.87",
   arktype: "^2.2.9",
+  dotenv: "^18.0.10",
   effect: "4.1.4",
   mongodb: "^7.7.0",
   "mongodb-memory-server": "^12.0.0",
@@ -157,7 +159,7 @@ export function getCreateTemplateDependencies(
 
   if (usesTsdown(template)) {
     devDependencies.push("tsdown");
-    devDependencies.push("tsx");
+    if (template !== "nest") devDependencies.push("tsx");
   }
   if (template === "minimal") {
     devDependencies.push("typescript");

@@ -121,6 +121,7 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
           authoring: context.authoring,
           packageManager: context.packageManager,
           skillAgents: context.skillAgents,
+          ...(context.region ? { region: context.region } : {}),
         });
         yield* ensureComposerTypeScriptOptions(projectDir);
         if (context.databaseProvider === "mongo") yield* ensureMongoEnvironment(projectDir);
@@ -216,6 +217,7 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
           allowInteractiveLogin: !context.json,
           json: context.json,
           ...(context.workspace ? { workspace: context.workspace } : {}),
+          ...(context.region ? { region: context.region } : {}),
         })
       : null;
 
@@ -237,12 +239,12 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
   });
   yield* Effect.sync(() => {
     if (projectSummary) {
-      note(projectSummary, context.shouldDeploy ? "Deployment" : "Project", {
+      note(projectSummary, deployment ? "Deployment" : "Project", {
         output: context.output,
       });
     }
     note(formatNextSteps(nextSteps), "Next steps", { output: context.output });
-    outro(context.shouldDeploy ? "Prisma 8 app deployed." : "Prisma 8 project ready.", {
+    outro(deployment ? "Prisma 8 app deployed." : "Prisma 8 project ready.", {
       output: context.output,
     });
   });

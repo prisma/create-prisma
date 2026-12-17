@@ -59,4 +59,46 @@ describe("--skip-install", () => {
       expect(commands).not.toContain("pnpm exec prisma contract emit");
     });
   });
+  test("rejects --skip-install together with --deploy", async () => {
+    await withTempProject(async (projectDir) => {
+      await expect(
+        collectPrismaSetupContext(
+          { json: true, deploy: true, packageManager: "pnpm", skipInstall: true },
+          { projectDir },
+        ),
+      ).rejects.toMatchObject({ stage: "collect_context", reason: "invalid_input" });
+    });
+  });
+
+  test("never deploys a scaffold-only run", async () => {
+    await withTempProject(async (projectDir) => {
+      const context = await collectPrismaSetupContext(
+        { json: true, packageManager: "pnpm", skipInstall: true },
+        { projectDir },
+      );
+      expect(context.shouldDeploy).toBe(false);
+    });
+  });
+
+  test("puts the deferred steps before the development command", async () => {
+    await withTempProject(async (projectDir) => {
+      const context = await collectPrismaSetupContext(
+        { json: true, deploy: false, packageManager: "pnpm", skipInstall: true, skills: "claude" },
+        { projectDir },
+      );
+      const commands = buildNextSteps(context, { includeDevNextStep: true }).map(
+        (step) => step.command,
+      );
+      expect(commands.indexOf("pnpm install")).toBeLessThan(
+        commands.indexOf("pnpm exec prisma contract emit"),
+      );
+      expect(commands.indexOf("pnpm exec prisma contract emit")).toBeLessThan(
+        commands.indexOf("pnpm exec prisma migration plan --name init"),
+      );
+      expect(commands.indexOf("pnpm exec prisma migration plan --name init")).toBeLessThan(
+        commands.indexOf("pnpm run dev:composer"),
+      );
+      expect(commands).toContain("pnpm exec prisma init --yes --skills=claude");
+    });
+  });
 });

@@ -11,6 +11,7 @@ import {
   databaseProviderInputs,
   normalizeDatabaseProvider,
   packageManagers,
+  projectRegions,
   type CreateCommandInput,
 } from "./types";
 import { isJsonOutputRequested, writeJsonResult } from "./ui/json-output";
@@ -65,6 +66,11 @@ export const createPrismaCommand = Command.make(
     ),
     deploy: optionalBoolean("deploy", "Deploy the generated app to Prisma immediately"),
     workspace: optionalString("workspace", "Prisma workspace id or name to deploy into"),
+    region: Flag.Literals("region", projectRegions).pipe(
+      Flag.withDescription("Region of the Prisma project the deploy creates (default: us-east-1)"),
+      Flag.optional,
+      Flag.map(Option.getOrUndefined),
+    ),
     skills: optionalString(
       "skills",
       `Agents to install skills for, comma-separated (${agentSkillTargets.join(", ")}); 'none' installs no agent skill files`,
@@ -95,6 +101,7 @@ export const createPrismaCommand = Command.make(
       ...(options.packageManager ? { packageManager: options.packageManager } : {}),
       ...(options.deploy !== undefined ? { deploy: options.deploy } : {}),
       ...(options.workspace ? { workspace: options.workspace } : {}),
+      ...(options.region ? { region: options.region } : {}),
       ...(options.skills ? { skills: options.skills } : {}),
       ...(options.skipInstall !== undefined ? { skipInstall: options.skipInstall } : {}),
       ...(options.force !== undefined ? { force: options.force } : {}),
