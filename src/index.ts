@@ -69,6 +69,10 @@ export const createPrismaCommand = Command.make(
       "skills",
       `Agents to install skills for, comma-separated (${agentSkillTargets.join(", ")}); 'none' installs no agent skill files`,
     ),
+    skipInstall: optionalBoolean(
+      "skip-install",
+      "Scaffold the project without installing dependencies; steps that need node_modules are skipped and printed as next steps",
+    ),
     force: optionalBoolean(
       "force",
       "Overwrite generated starter and Prisma files; refuses a non-empty migrations path",
@@ -92,6 +96,7 @@ export const createPrismaCommand = Command.make(
       ...(options.deploy !== undefined ? { deploy: options.deploy } : {}),
       ...(options.workspace ? { workspace: options.workspace } : {}),
       ...(options.skills ? { skills: options.skills } : {}),
+      ...(options.skipInstall !== undefined ? { skipInstall: options.skipInstall } : {}),
       ...(options.force !== undefined ? { force: options.force } : {}),
       ...(options.yes !== undefined ? { yes: options.yes } : {}),
       ...(options.verbose !== undefined ? { verbose: options.verbose } : {}),

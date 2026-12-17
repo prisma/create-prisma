@@ -73,6 +73,9 @@ PostgreSQL and MongoDB are supported with PSL or TypeScript contract authoring. 
 - `--skills <agents>|none`: agents to install skill files for, comma-separated from `claude`, `cursor`, `agents`, `devin` (default: all). `--skills none` writes no `.claude/`, `.cursor/`, `.agents/`, or `.devin/` directories, no `postinstall` hook, and no `skills:sync` script, and records `skills: { agents: [] }` in `prisma.config.ts`. Interactive runs ask instead.
 - `--yes`
 - `--force`: overwrite generated starter and Prisma files in a non-empty directory. This replaces existing Prisma config, contract, and database-client files; back up edits first. A non-empty standard `migrations` path is protected: use a new directory for a fresh starter, or continue working in the existing project with the Prisma CLI. Custom migration paths are not detected.
+- `--skip-install`: scaffold the project files without installing dependencies. The steps that need
+  `node_modules` are skipped too (Prisma contract emit, baseline migration, agent skill install, deploy),
+  and the commands to run them are printed as next steps and returned in the JSON result.
 - `--verbose`
 - `--json`
 

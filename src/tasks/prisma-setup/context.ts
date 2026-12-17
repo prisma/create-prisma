@@ -181,6 +181,7 @@ export const collectPrismaSetupContextEffect = Effect.fn("PrismaSetup.collectCon
     projectDir,
     verbose: input.verbose === true,
     json,
+    skipInstall: input.skipInstall === true,
     output,
     databaseProvider,
     authoring,

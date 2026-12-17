@@ -27,6 +27,8 @@ export type PrismaSetupContext = {
   projectDir: string;
   verbose: boolean;
   json: boolean;
+  /** Scaffold files only: no dependency install, no steps that need node_modules, no deploy. */
+  skipInstall: boolean;
   output: Writable;
   databaseProvider: DatabaseProvider;
   authoring: AuthoringStyle;
