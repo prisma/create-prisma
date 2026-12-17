@@ -30,7 +30,7 @@ const ProjectListResultSchema = Schema.Struct({
 });
 type ProjectListResult = typeof ProjectListResultSchema.Type;
 
-const stripResourcePrefix = (id: string, prefix: "proj" | "wksp") =>
+export const stripResourcePrefix = (id: string, prefix: "proj" | "wksp") =>
   id.startsWith(`${prefix}_`) ? id.slice(prefix.length + 1) : id;
 
 export function getConsoleProjectUrl(workspaceId: string, projectId: string): string {
