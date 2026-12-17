@@ -22,7 +22,7 @@ import {
   decodePrismaCommandResult,
   isPrismaCliCancellation,
   PrismaCliCommandError,
-  runPrismaJsonCommandEffect,
+  runPrismaJsonResultEffect,
   runPrismaJsonEnvelopeEffect,
 } from "../prisma-cli";
 import type { PrismaSetupContext } from "./types";
@@ -71,7 +71,7 @@ export const runPrismaCli = Effect.fn("PrismaSetup.runCli")(function* (
       log.step([invocation.command, ...invocation.args].join(" "), { output: context.output });
     }
   });
-  return yield* runPrismaJsonCommandEffect({
+  return yield* runPrismaJsonResultEffect({
     packageManager: context.packageManager,
     projectDir,
     args,
@@ -119,10 +119,12 @@ export const initializeAgentSkills = Effect.fn("PrismaSetup.initializeSkills")(f
 });
 
 const MigrationPlanResultSchema = Schema.Struct({
-  to: Schema.optionalKey(Schema.Unknown),
-  path: Schema.optionalKey(Schema.Unknown),
-  baselinePath: Schema.optionalKey(Schema.Unknown),
+  to: Schema.optionalKey(Schema.String),
+  path: Schema.optionalKey(Schema.String),
+  baselinePath: Schema.optionalKey(Schema.String),
 });
+
+const UNKNOWN_MIGRATION_DIR = "<the migration directory under migrations/app>";
 type MigrationPlanResult = typeof MigrationPlanResultSchema.Type;
 
 const withProductionRefAdvice = (
@@ -153,10 +155,8 @@ const setProductionMigrationRef = Effect.fn("PrismaSetup.setProductionRef")(func
   projectDir: string,
   plan: MigrationPlanResult,
 ) {
-  const migrationDir =
-    [plan.path, plan.baselinePath].find((value) => typeof value === "string") ??
-    "<the migration directory under migrations/app>";
-  if (typeof plan.to !== "string") {
+  const migrationDir = plan.path ?? plan.baselinePath ?? UNKNOWN_MIGRATION_DIR;
+  if (plan.to === undefined) {
     return yield* withProductionRefAdvice(
       new PrismaCliCommandError({
         message:
@@ -180,6 +180,10 @@ export const createBaselineMigration = Effect.fn("PrismaSetup.createBaseline")(f
   const plan = yield* decodePrismaCommandResult(
     MigrationPlanResultSchema,
     yield* runPrismaCli(context, projectDir, ["migration", "plan", "--name", "init"]),
+  ).pipe(
+    Effect.mapError((error) =>
+      withProductionRefAdvice(error, context.packageManager, UNKNOWN_MIGRATION_DIR),
+    ),
   );
   yield* setProductionMigrationRef(context, projectDir, plan);
 });

@@ -25,13 +25,19 @@ describe("prisma --json fixtures", () => {
     expect(() => prismaFailure("deploy", { code: "FAILED", summary: "Failed" })).toThrow();
   });
 
-  test("each command's result schema is published by the package that owns the command", () => {
+  test("resultSchemaFor maps a command id to its schema path through the group table", () => {
     expect(resultSchemaFor("migration.ref.set")).toBe(
       "@prisma/orm-toolchain/cli/migration-ref-set-output.schema.json",
     );
     expect(resultSchemaFor("deploy")).toBe("@prisma/composer-cli/cli/deploy-output.schema.json");
     expect(resultSchemaFor("auth.workspace.list")).toBe(
       "prisma/cli/auth-workspace-list-output.schema.json",
+    );
+  });
+
+  test("resultSchemaFor rejects a command group missing from the table", () => {
+    expect(() => resultSchemaFor("widget.list")).toThrow(
+      'No package is listed for the "widget" commands.',
     );
   });
 });

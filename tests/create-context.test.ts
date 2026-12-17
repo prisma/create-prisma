@@ -212,6 +212,7 @@ describe("non-empty target directory", () => {
                     code: "CLI.INIT_WARNING",
                     severity: "warn",
                     summary: "tsconfig.json was left unchanged",
+                    why: "it already sets moduleResolution",
                     nextActions: [],
                   },
                   {
@@ -240,10 +241,17 @@ describe("non-empty target directory", () => {
       ok: true,
       operation: "orm_init",
       project: { name: "shop", path: path.join(rootDir, "shop") },
-      initialization: ormInitResult,
+    });
+    expect(result).toHaveProperty("initialization", {
+      result: ormInitResult,
+      warnings: ["tsconfig.json was left unchanged: it already sets moduleResolution"],
+      nextActions: [
+        { label: "Emit the contract", command: "prisma contract emit" },
+        { label: "Edit your schema" },
+      ],
     });
     expect(warn.mock.calls.map(([message]) => message)).toContain(
-      "tsconfig.json was left unchanged",
+      "tsconfig.json was left unchanged: it already sets moduleResolution",
     );
     expect(warn.mock.calls.map(([message]) => message)).not.toContain("Not shown");
     expect(note.mock.calls[0]?.slice(0, 2)).toEqual([

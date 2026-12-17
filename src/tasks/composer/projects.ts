@@ -1,17 +1,17 @@
 import { Effect, Schema } from "effect";
 
 import { CreateFailure } from "../../create-outcome";
-import { PrismaWorkspaceSchema, type PrismaWorkspace } from "../../result";
+import type { PrismaWorkspace } from "../../result";
 import type { PackageManager, ProjectRegion } from "../../types";
 import {
   decodePrismaCommandResult,
   nullWhenAbsent,
-  runPrismaJsonCommandEffect,
+  runPrismaJsonResultEffect,
 } from "../prisma-cli";
-import { getWorkspaceLabel } from "./workspace";
+import { getWorkspaceLabel, PrismaCliWorkspaceSchema } from "./workspace";
 
-const ProjectShowResultSchema = Schema.Struct({
-  workspace: PrismaWorkspaceSchema,
+export const ProjectShowResultSchema = Schema.Struct({
+  workspace: PrismaCliWorkspaceSchema,
   project: Schema.NullOr(
     Schema.Struct({
       id: Schema.String,
@@ -62,7 +62,7 @@ export const ensureProjectNameAvailable = Effect.fn("Deployment.ensureProjectNam
     region: ProjectRegion;
   }) {
     const runJson = <A, I>(schema: Schema.Codec<A, I>, args: string[]) =>
-      runPrismaJsonCommandEffect({
+      runPrismaJsonResultEffect({
         packageManager: options.packageManager,
         projectDir: options.projectDir,
         args,
@@ -132,7 +132,7 @@ export const getProjectDetails = Effect.fn("Deployment.getProjectDetails")(funct
   appName: string;
 }) {
   return yield* Effect.gen(function* () {
-    const raw = yield* runPrismaJsonCommandEffect({
+    const raw = yield* runPrismaJsonResultEffect({
       packageManager: options.packageManager,
       projectDir: options.projectDir,
       args: ["project", "show", options.appName],

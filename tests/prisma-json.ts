@@ -11,14 +11,36 @@ export const ENVELOPE_SCHEMA = "@prisma/cli-engine/schemas/envelope.schema.json"
 export const STREAM_EVENT_SCHEMA = "@prisma/cli-engine/schemas/stream-event.schema.json";
 export const DEPLOY_REPORT_SCHEMA = "@prisma/composer-cli/cli/run-report.schema.json";
 
+const schemaDirectoryByGroup: Record<string, string> = {
+  auth: "prisma/cli",
+  branch: "prisma/cli",
+  bucket: "prisma/cli",
+  build: "prisma/cli",
+  feedback: "prisma/cli",
+  git: "prisma/cli",
+  init: "prisma/cli",
+  postgres: "prisma/cli",
+  project: "prisma/cli",
+  service: "prisma/cli",
+  skills: "prisma/cli",
+  contract: "@prisma/orm-toolchain/cli",
+  db: "@prisma/orm-toolchain/cli",
+  migration: "@prisma/orm-toolchain/cli",
+  orm: "@prisma/orm-toolchain/cli",
+  deploy: "@prisma/composer-cli/cli",
+  dev: "@prisma/composer-cli/cli",
+  emulator: "@prisma/composer-cli/cli",
+};
+
 export function resultSchemaFor(commandId: string): string {
-  const [group] = commandId.split(".");
-  const owner = ["orm", "migration", "contract", "db"].includes(group ?? "")
-    ? "@prisma/orm-toolchain/cli"
-    : ["deploy", "dev", "emulator"].includes(group ?? "")
-      ? "@prisma/composer-cli/cli"
-      : "prisma/cli";
-  return `${owner}/${commandId.replaceAll(".", "-")}-output.schema.json`;
+  const group = commandId.split(".")[0] ?? "";
+  const directory = schemaDirectoryByGroup[group];
+  if (!directory) {
+    throw new Error(
+      `No package is listed for the "${group}" commands. Add the package that publishes ${commandId}'s result schema to schemaDirectoryByGroup in tests/prisma-json.ts.`,
+    );
+  }
+  return `${directory}/${commandId.replaceAll(".", "-")}-output.schema.json`;
 }
 
 export function schemaErrors(schema: string, value: unknown): string | undefined {

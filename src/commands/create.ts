@@ -53,10 +53,11 @@ const initializeExistingApp = Effect.fn("Create.initExisting")(function* (
     "initialize_prisma",
     "prisma_init_failed",
   );
+  const warnings = initialization.diagnostics
+    .filter((diagnostic) => diagnostic.severity === "warn")
+    .map(({ summary, why }) => (why ? `${summary}: ${why}` : summary));
   yield* Effect.sync(() => {
-    for (const diagnostic of initialization.diagnostics) {
-      if (diagnostic.severity === "warn") log.warn(diagnostic.summary, { output });
-    }
+    for (const warning of warnings) log.warn(warning, { output });
     if (initialization.nextActions.length > 0)
       note(initialization.nextActions.map(formatNextAction).join("\n"), "Next steps", { output });
     outro("Prisma initialized in your existing app.", { output });
@@ -66,7 +67,11 @@ const initializeExistingApp = Effect.fn("Create.initExisting")(function* (
     ok: true,
     operation: "orm_init",
     project: { name: context.projectPackageName, path: context.targetDirectory },
-    initialization: initialization.result,
+    initialization: {
+      result: initialization.result,
+      warnings,
+      nextActions: initialization.nextActions,
+    },
   } satisfies CreateCommandResult;
 });
 

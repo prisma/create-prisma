@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect";
+import { Schema } from "effect";
 
 import {
   CreateCancellationStageSchema,
@@ -17,7 +17,7 @@ export const CREATE_PRISMA_RESULT_SCHEMA_VERSION = 1 as const;
 
 export const PrismaWorkspaceSchema = Schema.Struct({
   id: Schema.String,
-  name: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  name: Schema.NullOr(Schema.String),
 });
 export type PrismaWorkspace = typeof PrismaWorkspaceSchema.Type;
 
@@ -71,12 +71,26 @@ export const CreateCommandSuccessResultSchema = Schema.Struct({
 });
 export type CreateCommandSuccessResult = typeof CreateCommandSuccessResultSchema.Type;
 
+export const OrmInitNextActionSchema = Schema.Struct({
+  label: Schema.String,
+  command: Schema.optionalKey(Schema.String),
+  commands: Schema.optionalKey(Schema.Array(Schema.String)),
+  url: Schema.optionalKey(Schema.String),
+});
+
+export const OrmInitializationSchema = Schema.Struct({
+  result: Schema.Unknown,
+  warnings: Schema.Array(Schema.String),
+  nextActions: Schema.Array(OrmInitNextActionSchema),
+});
+export type OrmInitialization = typeof OrmInitializationSchema.Type;
+
 export const CreateCommandInitializedResultSchema = Schema.Struct({
   schemaVersion: Schema.Literal(CREATE_PRISMA_RESULT_SCHEMA_VERSION),
   ok: Schema.Literal(true),
   operation: Schema.Literal("orm_init"),
   project: Schema.Struct({ name: Schema.String, path: Schema.String }),
-  initialization: Schema.Unknown,
+  initialization: OrmInitializationSchema,
 });
 export type CreateCommandInitializedResult = typeof CreateCommandInitializedResultSchema.Type;
 

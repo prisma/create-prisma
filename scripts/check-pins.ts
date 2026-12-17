@@ -1,11 +1,11 @@
 import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
 
 import { ormPlatformPackages } from "../src/constants/db-packages";
 import { dependencyVersionMap, yarnPeerDependencies } from "../src/constants/dependencies";
-import packageJson from "../package.json";
 import {
-  findOwnPrismaProblem,
+  findPrismaDevDependencyProblem,
   findPinProblem,
   findPlatformPackageProblem,
   findYarnPeerProblem,
@@ -115,11 +115,16 @@ const peerProblem = findYarnPeerProblem(
 );
 if (peerProblem) fail(peerProblem);
 
-const ownPrismaProblem = findOwnPrismaProblem(
+const packageJsonPath =
+  process.env.CREATE_PRISMA_PACKAGE_JSON ?? new URL("../package.json", import.meta.url);
+const { devDependencies } = JSON.parse(readFileSync(packageJsonPath, "utf8")) as {
+  devDependencies?: Record<string, string>;
+};
+const devDependencyProblem = findPrismaDevDependencyProblem(
   dependencyVersionMap.prisma,
-  packageJson.devDependencies.prisma,
+  devDependencies?.prisma,
 );
-if (ownPrismaProblem) fail(ownPrismaProblem);
+if (devDependencyProblem) fail(devDependencyProblem);
 
 console.log(
   `prisma@${dependencyVersionMap.prisma} depends on Composer ${dependencyVersionMap["@prisma/composer"]}, ` +

@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { isStructuredErrorCode, PrismaCliCommandError } from "../../create-outcome";
 import type { PackageManager } from "../../types";
-import { runPrismaJsonCommandEffect } from "../prisma-cli";
+import { runPrismaJsonResultEffect } from "../prisma-cli";
 
 // Only `failure.code` is read; the message can contain local paths.
 const ComposerRunReportSchema = Schema.fromJsonString(
@@ -53,7 +53,7 @@ export const runComposerDeployEffect = Effect.fn("Deployment.runComposerDeploy")
       Effect.map(Option.getOrUndefined),
     );
 
-    return yield* runPrismaJsonCommandEffect({
+    return yield* runPrismaJsonResultEffect({
       packageManager: options.packageManager,
       projectDir: options.projectDir,
       args: ["deploy", ...(reportPath ? ["--report", reportPath] : [])],

@@ -10,7 +10,7 @@ import type { CreatePromptContext, ExistingAppContext } from "../src/commands/cr
 import type { CreateCommandInput } from "../src/types";
 import { CommandExecutionError, CommandRunner } from "../src/services/command-runner";
 import { runComposerDeployEffect } from "../src/tasks/composer/deploy-report";
-import { runPrismaJsonCommandEffect } from "../src/tasks/prisma-cli";
+import { runPrismaJsonResultEffect } from "../src/tasks/prisma-cli";
 import {
   getChildProcessFailure,
   getSpawnedCommandFailure,
@@ -332,7 +332,7 @@ describe("create telemetry", () => {
             const runner = yield* CommandRunner;
             const command = { command: spec.command, args: spec.args, cwd: process.cwd() };
             return yield* json
-              ? runPrismaJsonCommandEffect({
+              ? runPrismaJsonResultEffect({
                   packageManager: "npm",
                   projectDir: process.cwd(),
                   args: ["init"],

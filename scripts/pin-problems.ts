@@ -131,7 +131,7 @@ export function findPinProblem(pins: Pins, registry: RegistryMetadata): string |
   return undefined;
 }
 
-export function findOwnPrismaProblem(
+export function findPrismaDevDependencyProblem(
   cliPin: string,
   devDependency: string | undefined,
 ): string | undefined {

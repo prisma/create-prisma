@@ -17,7 +17,7 @@ import {
   initializeAgentSkills,
   runPrismaInit,
 } from "../src/tasks/prisma-setup/commands";
-import { runPrismaJsonCommandEffect } from "../src/tasks/prisma-cli";
+import { runPrismaJsonResultEffect } from "../src/tasks/prisma-cli";
 import { deploymentPromptNote } from "../src/tasks/prisma-setup/context";
 import { buildNextSteps } from "../src/tasks/prisma-setup/presentation";
 import type { PrismaSetupContext } from "../src/tasks/prisma-setup/types";
@@ -214,38 +214,29 @@ test("rejects a missing package manager before writing project files", async () 
 });
 
 describe("Prisma setup commands", () => {
-  test("preserves an init failure carried by diagnostics in a partial-success envelope", async () => {
+  test("reports the failure of an envelope that is not ok, with its code and why", async () => {
     const run = () =>
       Effect.succeed({
-        exitCode: 5,
+        exitCode: 2,
         stderr: "",
-        stdout: prismaSuccess(
+        stdout: prismaFailure(
           "orm.init",
-          { ...ormInitResult, contractEmitted: false },
           {
-            stream: true,
-            exitCode: 5,
-            diagnostics: [
-              { severity: "warn", code: "CLI.INIT_WARNING", summary: "A warning", nextActions: [] },
-              {
-                severity: "error",
-                code: "CLI.INIT_EMIT_FAILED",
-                summary: "Failed to emit contract",
-                why: "CONTRACT.VALIDATION_FAILED: storage.ref is missing",
-                nextActions: [],
-              },
-            ],
+            code: "CLI.INIT_EMIT_FAILED",
+            summary: "Failed to emit contract",
+            why: "CONTRACT.VALIDATION_FAILED: storage.ref is missing",
           },
+          { stream: true },
         ),
       });
     const error = await applicationRuntime.runPromise(
-      runPrismaJsonCommandEffect({
+      runPrismaJsonResultEffect({
         packageManager: "bun",
         projectDir: process.cwd(),
         args: ["orm", "init"],
       }).pipe(Effect.provideService(CommandRunner, { run, runChecked: run }), Effect.flip),
     );
-    expect(error).toMatchObject({ code: "CLI.INIT_EMIT_FAILED", command: "orm.init", exitCode: 5 });
+    expect(error).toMatchObject({ code: "CLI.INIT_EMIT_FAILED", command: "orm.init", exitCode: 2 });
     expect(error.message).toContain("CONTRACT.VALIDATION_FAILED: storage.ref is missing");
   });
 
@@ -268,7 +259,7 @@ describe("Prisma setup commands", () => {
     },
   ])("redacts stored errors from $source", async ({ stdout, stderr }) => {
     const error = await applicationRuntime.runPromise(
-      runPrismaJsonCommandEffect({
+      runPrismaJsonResultEffect({
         packageManager: "npm",
         projectDir: process.cwd(),
         args: ["init", "--yes"],

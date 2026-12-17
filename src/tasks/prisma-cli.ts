@@ -93,9 +93,8 @@ export const runPrismaJsonEnvelopeEffect = Effect.fn("PrismaCli.runJsonEnvelope"
     });
   }
 
-  if (result.exitCode !== 0 || !envelope.ok || envelope.result === undefined) {
-    const failure =
-      envelope.error ?? envelope.diagnostics.find((diagnostic) => diagnostic.severity === "error");
+  if (!envelope.ok || envelope.result === undefined) {
+    const failure = envelope.error;
     return yield* new PrismaCliCommandError({
       message: redactSecrets(
         [failure?.summary, failure?.why].filter(Boolean).join(": ") ||
@@ -112,7 +111,7 @@ export const runPrismaJsonEnvelopeEffect = Effect.fn("PrismaCli.runJsonEnvelope"
   return { ...envelope, result: envelope.result } satisfies PrismaCliSuccessEnvelope;
 });
 
-export const runPrismaJsonCommandEffect = (options: PrismaJsonCommandOptions) =>
+export const runPrismaJsonResultEffect = (options: PrismaJsonCommandOptions) =>
   runPrismaJsonEnvelopeEffect(options).pipe(Effect.map((envelope) => envelope.result));
 
 export function isPrismaCliCancellation(error: unknown): boolean {
