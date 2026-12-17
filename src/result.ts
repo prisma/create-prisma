@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 import {
   CreateCancellationStageSchema,
@@ -17,7 +17,7 @@ export const CREATE_PRISMA_RESULT_SCHEMA_VERSION = 1 as const;
 
 export const PrismaWorkspaceSchema = Schema.Struct({
   id: Schema.String,
-  name: Schema.NullOr(Schema.String),
+  name: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 });
 export type PrismaWorkspace = typeof PrismaWorkspaceSchema.Type;
 

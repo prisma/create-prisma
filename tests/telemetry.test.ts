@@ -15,6 +15,7 @@ import {
   getChildProcessFailure,
   getSpawnedCommandFailure,
 } from "../src/utils/child-process-failure";
+import { assertMatchesSchema, DEPLOY_REPORT_SCHEMA, prismaFailure } from "./prisma-json";
 
 const trackCliTelemetry = mock(async () => {});
 
@@ -64,8 +65,12 @@ async function failComposerDeploy(report?: string) {
       reportPath = spec.args[spec.args.indexOf("--report") + 1]!;
       if (report !== undefined) writeFileSync(reportPath, report);
       return {
-        exitCode: 1,
-        stdout: '{"ok":false,"commandId":"deploy","error":{"code":"CLI.CHILD_PROCESS_FAILED"}}',
+        exitCode: 2,
+        stdout: prismaFailure(
+          "deploy",
+          { code: "CLI.CHILD_PROCESS_FAILED", summary: "The deploy engine failed." },
+          { stream: true },
+        ),
         stderr: "",
       };
     });
@@ -314,7 +319,7 @@ describe("create telemetry", () => {
         command: process.execPath,
         args: [
           "-e",
-          `console.log(JSON.stringify({ok: false, error: {code: "AUTH.LOGIN_DENIED", summary: "Sign-in was not authorized."}})); process.exit(1)`,
+          `console.log(${JSON.stringify(prismaFailure("init", { code: "AUTH.LOGIN_DENIED", summary: "Sign-in was not authorized." }))}); process.exit(2)`,
         ],
         failure: "non_zero_exit",
       },
@@ -378,14 +383,21 @@ describe("create telemetry", () => {
 
   test("tracks Composer's failure code from the deploy report", async () => {
     const { error, reportPath } = await failComposerDeploy(
-      JSON.stringify({
-        version: 2,
-        outcome: "failed",
-        app: null,
-        environment: "production",
-        nodes: [],
-        failure: { code: "DEPLOY.ENGINE_FAILED", message: "failed in /Users/jane/my-app" },
-      }),
+      JSON.stringify(
+        assertMatchesSchema(DEPLOY_REPORT_SCHEMA, {
+          version: 3,
+          outcome: "failed",
+          environment: "production",
+          nodes: [],
+          failure: {
+            code: "DEPLOY.ENGINE_FAILED",
+            severity: "error",
+            summary: "failed in /Users/jane/my-app",
+            docsUrl: "https://pris.ly/d/composer-deploy",
+            nextActions: [],
+          },
+        }),
+      ),
     );
     const properties = await trackFailure(error, "composer_deploy");
     expect(properties["prisma-cli-error-code"]).toBe("CLI.CHILD_PROCESS_FAILED");
@@ -395,13 +407,13 @@ describe("create telemetry", () => {
   });
 
   test("keeps the original deploy error when the report is missing or invalid", async () => {
-    const versionOneReport = JSON.stringify({
-      version: 1,
+    const versionTwoReport = JSON.stringify({
+      version: 2,
       failure: { code: "DEPLOY.ENGINE_FAILED", message: "failed" },
     });
-    for (const report of [undefined, "not json", versionOneReport]) {
+    for (const report of [undefined, "not json", versionTwoReport]) {
       const { error } = await failComposerDeploy(report);
-      expect(error).toMatchObject({ code: "CLI.CHILD_PROCESS_FAILED", exitCode: 1 });
+      expect(error).toMatchObject({ code: "CLI.CHILD_PROCESS_FAILED", exitCode: 2 });
       expect(error).not.toHaveProperty("causeCode");
       expect((await trackFailure(error, "composer_deploy"))["prisma-cli-cause-code"]).toBeNull();
     }

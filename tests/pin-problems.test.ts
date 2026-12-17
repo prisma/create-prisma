@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import {
+  findOwnPrismaProblem,
   findPinProblem,
   findPlatformPackageProblem,
   findYarnPeerProblem,
@@ -128,6 +129,22 @@ describe("findPinProblem", () => {
     expect(findPinProblem(pins, registry({ composer: { alchemy: "2.0.0-beta.83" } }))).toContain(
       "alchemy@2.0.0-beta.83",
     );
+  });
+});
+
+describe("findOwnPrismaProblem", () => {
+  test("accepts a devDependency equal to the prisma pin", () => {
+    expect(findOwnPrismaProblem("8.0.0-rc.43", "8.0.0-rc.43")).toBeUndefined();
+  });
+
+  test("reports a devDependency that differs from the prisma pin", () => {
+    expect(findOwnPrismaProblem("8.0.0-rc.43", "8.0.0-rc.42")).toContain(
+      "set the devDependency in package.json to 8.0.0-rc.43",
+    );
+  });
+
+  test("reports a missing devDependency", () => {
+    expect(findOwnPrismaProblem("8.0.0-rc.43", undefined)).toContain("devDependency is missing");
   });
 });
 

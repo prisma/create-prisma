@@ -8,8 +8,8 @@ import { runPrismaJsonCommandEffect } from "../prisma-cli";
 // Only `failure.code` is read; the message can contain local paths.
 const ComposerRunReportSchema = Schema.fromJsonString(
   Schema.Struct({
-    version: Schema.Literal(2),
-    failure: Schema.NullOr(Schema.Struct({ code: Schema.String })),
+    version: Schema.Literal(3),
+    failure: Schema.optionalKey(Schema.Struct({ code: Schema.String })),
   }),
 );
 const decodeComposerRunReport = Schema.decodeUnknownOption(ComposerRunReportSchema);

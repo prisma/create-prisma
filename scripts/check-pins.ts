@@ -3,7 +3,9 @@ import { promisify } from "node:util";
 
 import { ormPlatformPackages } from "../src/constants/db-packages";
 import { dependencyVersionMap, yarnPeerDependencies } from "../src/constants/dependencies";
+import packageJson from "../package.json";
 import {
+  findOwnPrismaProblem,
   findPinProblem,
   findPlatformPackageProblem,
   findYarnPeerProblem,
@@ -112,6 +114,12 @@ const peerProblem = findYarnPeerProblem(
   peerRegistry,
 );
 if (peerProblem) fail(peerProblem);
+
+const ownPrismaProblem = findOwnPrismaProblem(
+  dependencyVersionMap.prisma,
+  packageJson.devDependencies.prisma,
+);
+if (ownPrismaProblem) fail(ownPrismaProblem);
 
 console.log(
   `prisma@${dependencyVersionMap.prisma} depends on Composer ${dependencyVersionMap["@prisma/composer"]}, ` +

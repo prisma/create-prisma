@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Cause, Effect, Exit } from "effect";
+import { Cause, Effect, Exit, Schema } from "effect";
 import { PassThrough } from "node:stream";
 
 import { CreateCancellationError, CreateFailure } from "../src/create-outcome";
@@ -14,8 +14,16 @@ import {
   parsePrismaCliEnvelope,
   PrismaCliCommandError,
 } from "../src/tasks/deploy-with-composer";
+import { ComposerDeployCommandResultSchema } from "../src/tasks/composer/deployment-result";
 import { ensureProjectNameAvailable } from "../src/tasks/composer/projects";
 import { getErrorMessage, redactSecrets } from "../src/utils/errors";
+import {
+  assertMatchesSchema,
+  prismaFailure,
+  prismaSuccess,
+  resultSchemaFor,
+  STREAM_EVENT_SCHEMA,
+} from "./prisma-json";
 
 describe("redactSecrets", () => {
   test("redacts supported database URLs", () => {
@@ -87,21 +95,23 @@ describe("ensureProjectNameAvailable", () => {
   const workspace = { id: "wksp_1", name: "Acme" };
   const appProject = { id: "proj_app", name: "My App", defaultRegion: "us-east-1" };
   const notFound = {
-    exitCode: 1,
-    stdout: JSON.stringify({
-      ok: false,
-      error: { code: "ADDRESS.NOT_FOUND", summary: 'No Project for app "my-app"' },
+    exitCode: 2,
+    stdout: prismaFailure("project.show", {
+      code: "ADDRESS.NOT_FOUND",
+      summary: 'No Project for app "my-app"',
     }),
     stderr: "",
   };
-  const success = (result: unknown) => ({
+  const success = (commandId: string, result: object) => ({
     exitCode: 0,
-    stdout: JSON.stringify({ ok: true, result }),
+    stdout: prismaSuccess(commandId, result),
     stderr: "",
   });
+  const projectList = (items: { id: string; name: string }[]) =>
+    success("project.list", { context: { workspace }, items, count: items.length });
 
   const check = async (
-    respond: (args: readonly string[]) => ReturnType<typeof success> | typeof notFound,
+    respond: (args: readonly string[]) => typeof notFound,
     region: "us-east-1" | "eu-central-1" = "us-east-1",
   ) => {
     const calls: string[] = [];
@@ -136,15 +146,28 @@ describe("ensureProjectNameAvailable", () => {
     (servicesByBranch: Record<string, string[]>, project: object = appProject) =>
     (args: readonly string[]) => {
       if (args[0] === "project" && args[1] === "show") {
-        return success({ workspace, project });
+        return success("project.show", {
+          workspace,
+          project,
+          resolution: { projectSource: "platform-mapping" },
+        });
       }
+      const context = { project: { id: appProject.id, name: appProject.name } };
       if (args[0] === "branch") {
-        return success({ branches: Object.keys(servicesByBranch).map((name) => ({ name })) });
+        const items = Object.keys(servicesByBranch).map((name) => ({
+          id: `br_${name}`,
+          name,
+          role: name === "main" ? "production" : "preview",
+        }));
+        return success("branch.list", { context, items, count: items.length });
       }
       if (args[0] === "service") {
         const branch = args[args.indexOf("--branch") + 1] ?? "";
-        return success({
-          services: (servicesByBranch[branch] ?? []).map((id) => ({ id, name: id })),
+        const items = (servicesByBranch[branch] ?? []).map((id) => ({ id, name: id }));
+        return success("service.list", {
+          context: { ...context, branch: { name: branch, role: "preview" } },
+          items,
+          count: items.length,
         });
       }
       throw new Error(`Unexpected command: ${args.join(" ")}`);
@@ -152,7 +175,7 @@ describe("ensureProjectNameAvailable", () => {
 
   test("allows a new project when no project has the app name", async () => {
     const { calls, error } = await check((args) =>
-      args[1] === "show" ? notFound : success({ items: [{ id: "proj_other", name: "other-app" }] }),
+      args[1] === "show" ? notFound : projectList([{ id: "proj_other", name: "other-app" }]),
     );
     expect(error).toBeUndefined();
     expect(calls).toEqual(["project show @my-app", "project list"]);
@@ -160,7 +183,7 @@ describe("ensureProjectNameAvailable", () => {
 
   test("refuses a project that only shares the app name as its display name", async () => {
     const { error } = await check((args) =>
-      args[1] === "show" ? notFound : success({ items: [{ id: "proj_named", name: "my-app" }] }),
+      args[1] === "show" ? notFound : projectList([{ id: "proj_named", name: "my-app" }]),
     );
     expect(error).toBeInstanceOf(CreateFailure);
     expect(error).toMatchObject({
@@ -223,37 +246,47 @@ describe("getConsoleProjectUrl", () => {
 });
 
 describe("parsePrismaCliEnvelope", () => {
+  const deployResult = {
+    app: { name: "my-app" },
+    environment: "production",
+    nodes: [],
+    durationMs: 1200,
+  };
+
   test("reads the terminal result after progress frames", () => {
+    const progress = assertMatchesSchema(STREAM_EVENT_SCHEMA, {
+      kind: "progress",
+      commandId: "deploy",
+      timestamp: "2026-12-17T00:00:00.000Z",
+      completed: 1,
+      total: 3,
+    });
     expect(
       parsePrismaCliEnvelope(
-        [
-          '{"kind":"progress","message":"Deploying"}',
-          '{"kind":"result","envelope":{"ok":true,"result":{"summary":null}}}',
-        ].join("\n"),
+        [JSON.stringify(progress), prismaSuccess("deploy", deployResult, { stream: true })].join(
+          "\n",
+        ),
       ),
-    ).toEqual({ ok: true, result: { summary: null } });
+    ).toMatchObject({ ok: true, commandId: "deploy", result: deployResult });
   });
 
   test("preserves stable command and error codes from a failure envelope", () => {
     const envelope = parsePrismaCliEnvelope(
-      JSON.stringify({
-        kind: "result",
-        envelope: {
-          ok: false,
-          commandId: "app.deploy",
-          error: {
-            code: "APP.DEPLOY_FAILED",
-            summary: "Deployment failed",
-            why: "The compute service was not created",
-          },
+      prismaFailure(
+        "deploy",
+        {
+          code: "APP.DEPLOY_FAILED",
+          summary: "Deployment failed",
+          why: "The compute service was not created",
         },
-      }),
+        { stream: true },
+      ),
     );
 
     expect(envelope).toMatchObject({
       ok: false,
-      commandId: "app.deploy",
-      error: { code: "APP.DEPLOY_FAILED" },
+      commandId: "deploy",
+      error: { code: "APP.DEPLOY_FAILED", summary: "Deployment failed" },
     });
   });
 });
@@ -276,25 +309,33 @@ describe("PrismaCliCommandError", () => {
 });
 
 describe("parseComposerDeployResult", () => {
-  test("reads the official Composer deployment summary", () => {
-    expect(
-      parseComposerDeployResult({
-        summary: {
-          app: "my-app",
-          nodes: [
-            {
-              address: "app",
-              entities: [
-                {
-                  kind: "compute-service",
-                  id: "cps_abc123",
-                  url: "https://abc123.ewr.prisma.build/",
-                },
-              ],
-            },
-          ],
-        },
+  const deployResult = (nodes: object[]) =>
+    Schema.decodeUnknownSync(ComposerDeployCommandResultSchema)(
+      assertMatchesSchema(resultSchemaFor("deploy"), {
+        app: { name: "my-app" },
+        environment: "production",
+        nodes,
+        durationMs: 1200,
       }),
+    );
+
+  test("reads the app and its compute service from the deploy result", () => {
+    expect(
+      parseComposerDeployResult(
+        deployResult([
+          {
+            address: "app",
+            entities: [
+              {
+                kind: "compute-service",
+                id: "cps_abc123",
+                url: "https://abc123.ewr.prisma.build/",
+                details: { region: "us-east-1" },
+              },
+            ],
+          },
+        ]),
+      ),
     ).toEqual({
       appName: "my-app",
       appUrl: "https://abc123.ewr.prisma.build",
@@ -304,17 +345,10 @@ describe("parseComposerDeployResult", () => {
 
   test("keeps the app name when no compute URL was reported", () => {
     expect(
-      parseComposerDeployResult({
-        summary: {
-          app: "worker",
-          nodes: [{ address: "database", entities: [] }],
-        },
-      }),
-    ).toEqual({ appName: "worker" });
-  });
-
-  test("returns undefined when Composer has no deployment summary", () => {
-    expect(parseComposerDeployResult({ summary: null })).toBeUndefined();
+      parseComposerDeployResult(
+        deployResult([{ address: "database", entities: [{ kind: "postgres", id: "db_1" }] }]),
+      ),
+    ).toEqual({ appName: "my-app" });
   });
 });
 
@@ -350,9 +384,13 @@ describe("deployNewProjectWithComposer", () => {
                     if (spec.args.includes("whoami")) {
                       return {
                         exitCode: 0,
-                        stdout: JSON.stringify({
-                          ok: true,
-                          result: { authenticated: false, workspace: null, source: null },
+                        stdout: prismaSuccess("auth.whoami", {
+                          authenticated: false,
+                          verified: false,
+                          workspace: null,
+                          user: null,
+                          source: null,
+                          expiresAt: null,
                         }),
                         stderr: "",
                       };
@@ -370,10 +408,10 @@ describe("deployNewProjectWithComposer", () => {
                       };
                     }
                     return {
-                      exitCode: code === "CLI.PROMPT_CANCELLED" ? 130 : 2,
-                      stdout: JSON.stringify({
-                        ok: false,
-                        error: { code, summary: "Sign-in did not complete." },
+                      exitCode: 2,
+                      stdout: prismaFailure("auth.login", {
+                        code,
+                        summary: "Sign-in did not complete.",
                       }),
                       stderr: "",
                     };

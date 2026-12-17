@@ -6,23 +6,31 @@ import type { PackageManager } from "../types";
 import { getErrorMessage, redactSecrets } from "../utils/errors";
 import { getLocalPackageBinaryArgs, getPackageExecutionArgs } from "../utils/package-manager";
 
+const PrismaCliNextActionSchema = Schema.Struct({
+  label: Schema.String,
+  command: Schema.optionalKey(Schema.String),
+  commands: Schema.optionalKey(Schema.Array(Schema.String)),
+  url: Schema.optionalKey(Schema.String),
+});
+export type PrismaCliNextAction = typeof PrismaCliNextActionSchema.Type;
+
 const PrismaCliDiagnosticSchema = Schema.Struct({
-  code: Schema.optionalKey(Schema.String),
-  summary: Schema.optionalKey(Schema.String),
-  message: Schema.optionalKey(Schema.String),
+  code: Schema.String,
+  summary: Schema.String,
   why: Schema.optionalKey(Schema.String),
-  severity: Schema.optionalKey(Schema.Literals(["error", "warn", "info"])),
+  severity: Schema.Literals(["error", "warn", "info"]),
 });
 
 const PrismaCliEnvelopeSchema = Schema.Struct({
   ok: Schema.Boolean,
-  command: Schema.optionalKey(Schema.String),
-  commandId: Schema.optionalKey(Schema.String),
+  commandId: Schema.String,
   result: Schema.optionalKey(Schema.Unknown),
   error: Schema.optionalKey(PrismaCliDiagnosticSchema),
-  diagnostics: Schema.optionalKey(Schema.Array(PrismaCliDiagnosticSchema)),
+  diagnostics: Schema.Array(PrismaCliDiagnosticSchema),
+  nextActions: Schema.Array(PrismaCliNextActionSchema),
 });
 type PrismaCliEnvelope = typeof PrismaCliEnvelopeSchema.Type;
+export type PrismaCliSuccessEnvelope = PrismaCliEnvelope & { result: unknown };
 const decodePrismaCliEnvelope = Schema.decodeUnknownExit(PrismaCliEnvelopeSchema);
 
 export function parsePrismaCliEnvelope(output: string): PrismaCliEnvelope {
@@ -45,7 +53,7 @@ export function parsePrismaCliEnvelope(output: string): PrismaCliEnvelope {
   throw new Error("Prisma CLI returned output that is not a valid result envelope.");
 }
 
-export const runPrismaJsonCommandEffect = Effect.fn("PrismaCli.runJson")(function* (options: {
+type PrismaJsonCommandOptions = {
   packageManager: PackageManager;
   projectDir: string;
   args: string[];
@@ -53,7 +61,11 @@ export const runPrismaJsonCommandEffect = Effect.fn("PrismaCli.runJson")(functio
   onStderrLine?: (line: string) => void;
   interactive?: boolean;
   cliPackage?: string;
-}) {
+};
+
+export const runPrismaJsonEnvelopeEffect = Effect.fn("PrismaCli.runJsonEnvelope")(function* (
+  options: PrismaJsonCommandOptions,
+) {
   const runner = yield* CommandRunner;
   const args = [...options.args, "--json", ...(options.interactive ? [] : ["--no-interactive"])];
   const invocation = options.cliPackage
@@ -83,25 +95,25 @@ export const runPrismaJsonCommandEffect = Effect.fn("PrismaCli.runJson")(functio
 
   if (result.exitCode !== 0 || !envelope.ok || envelope.result === undefined) {
     const failure =
-      envelope.error ?? envelope.diagnostics?.find((diagnostic) => diagnostic.severity === "error");
-    const summary = failure?.summary ?? failure?.message;
+      envelope.error ?? envelope.diagnostics.find((diagnostic) => diagnostic.severity === "error");
     return yield* new PrismaCliCommandError({
       message: redactSecrets(
-        [summary, failure?.why].filter(Boolean).join(": ") ||
+        [failure?.summary, failure?.why].filter(Boolean).join(": ") ||
           result.stderr.trim() ||
           "Prisma CLI command failed.",
       ),
-      ...(envelope.commandId || envelope.command
-        ? { command: envelope.commandId ?? envelope.command }
-        : {}),
-      ...(failure?.code ? { code: failure.code } : {}),
+      command: envelope.commandId,
+      ...(failure ? { code: failure.code } : {}),
       stderr: redactSecrets(result.stderr),
       exitCode: result.exitCode,
       childProcessFailure: result.childProcessFailure,
     });
   }
-  return envelope.result;
+  return { ...envelope, result: envelope.result } satisfies PrismaCliSuccessEnvelope;
 });
+
+export const runPrismaJsonCommandEffect = (options: PrismaJsonCommandOptions) =>
+  runPrismaJsonEnvelopeEffect(options).pipe(Effect.map((envelope) => envelope.result));
 
 export function isPrismaCliCancellation(error: unknown): boolean {
   if (!(error instanceof PrismaCliCommandError || error instanceof CommandExecutionError))
@@ -119,7 +131,10 @@ export function isPrismaCliCancellation(error: unknown): boolean {
   );
 }
 
-export const decodePrismaCommandResult = <A>(schema: Schema.Codec<A>, value: unknown) =>
+export const nullWhenAbsent = <S extends Schema.Top>(schema: S) =>
+  schema.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null as S["Encoded"])));
+
+export const decodePrismaCommandResult = <A, I>(schema: Schema.Codec<A, I>, value: unknown) =>
   Schema.decodeUnknownEffect(schema)(value).pipe(
     Effect.mapError(
       (cause) =>

@@ -171,7 +171,7 @@ export const deployNewProjectWithComposerEffect = Effect.fn("Deployment.deploy")
       "composer_deploy_failed",
     );
     const deployment = parseComposerDeployResult(deploymentResult);
-    const appName = deployment?.appName ?? options.appName;
+    const { appName } = deployment;
 
     yield* Effect.sync(() => {
       if (options.verbose) log.step("Loading deployment details.", { output });
@@ -190,9 +190,7 @@ export const deployNewProjectWithComposerEffect = Effect.fn("Deployment.deploy")
     });
 
     return {
-      appName,
-      ...(deployment?.appUrl ? { appUrl: deployment.appUrl } : {}),
-      ...(deployment?.serviceId ? { serviceId: deployment.serviceId } : {}),
+      ...deployment,
       workspace: details?.workspace ?? selectedWorkspace,
       project: details?.project ?? { name: appName },
     } satisfies ComposerDeployResult;

@@ -1,5 +1,5 @@
 import { cancel, intro, log, note, outro, spinner } from "@clack/prompts";
-import { Cause, Clock, Effect, Exit, Option, Ref, Schema } from "effect";
+import { Cause, Clock, Effect, Exit, Option, Ref } from "effect";
 
 import { CreateCancellationError, CreateFailure } from "../create-outcome";
 import {
@@ -18,7 +18,7 @@ import { scaffoldCreateFrameworkTemplateEffect } from "../templates/render-creat
 import { writeCreateTemplateDependenciesEffect } from "../tasks/install";
 import { executePrismaSetupContextEffect } from "../tasks/setup-prisma";
 import { runExistingPrismaInit } from "../tasks/prisma-setup/commands";
-import { decodePrismaCommandResult } from "../tasks/prisma-cli";
+import type { PrismaCliNextAction } from "../tasks/prisma-cli";
 import { decodeCreateCommandInput, type CreateCommandInput } from "../types";
 import { getCreatePrismaIntro } from "../ui/branding";
 import { resolveExecutionSettings } from "../ui/output";
@@ -35,10 +35,8 @@ import {
   type ExistingAppContext,
 } from "./create-context";
 
-const InitGuidanceSchema = Schema.Struct({
-  nextSteps: Schema.Array(Schema.String),
-  warnings: Schema.Array(Schema.String),
-});
+const formatNextAction = ({ label, command, commands, url }: PrismaCliNextAction) =>
+  [label, ...(commands ?? (command ? [command] : url ? [url] : []))].join("\n  ");
 
 const initializeExistingApp = Effect.fn("Create.initExisting")(function* (
   context: ExistingAppContext,
@@ -55,15 +53,12 @@ const initializeExistingApp = Effect.fn("Create.initExisting")(function* (
     "initialize_prisma",
     "prisma_init_failed",
   );
-  const guidance = yield* atCreateStage(
-    decodePrismaCommandResult(InitGuidanceSchema, initialization),
-    "initialize_prisma",
-    "prisma_init_failed",
-  );
   yield* Effect.sync(() => {
-    for (const warning of guidance.warnings) log.warn(warning, { output });
-    if (guidance.nextSteps.length > 0)
-      note(guidance.nextSteps.join("\n"), "Next steps", { output });
+    for (const diagnostic of initialization.diagnostics) {
+      if (diagnostic.severity === "warn") log.warn(diagnostic.summary, { output });
+    }
+    if (initialization.nextActions.length > 0)
+      note(initialization.nextActions.map(formatNextAction).join("\n"), "Next steps", { output });
     outro("Prisma initialized in your existing app.", { output });
   });
   return {
@@ -71,7 +66,7 @@ const initializeExistingApp = Effect.fn("Create.initExisting")(function* (
     ok: true,
     operation: "orm_init",
     project: { name: context.projectPackageName, path: context.targetDirectory },
-    initialization,
+    initialization: initialization.result,
   } satisfies CreateCommandResult;
 });
 

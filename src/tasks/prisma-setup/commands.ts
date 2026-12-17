@@ -23,6 +23,7 @@ import {
   isPrismaCliCancellation,
   PrismaCliCommandError,
   runPrismaJsonCommandEffect,
+  runPrismaJsonEnvelopeEffect,
 } from "../prisma-cli";
 import type { PrismaSetupContext } from "./types";
 import type { ExistingAppContext } from "../../commands/create-context";
@@ -39,7 +40,7 @@ export const runExistingPrismaInit = Effect.fn("PrismaSetup.initExisting")(funct
 ) {
   // Run the same pinned CLI the starters use, so `bun run check:pins` and the
   // release bump decide which Prisma version adds the ORM to an existing app.
-  return yield* runPrismaJsonCommandEffect({
+  return yield* runPrismaJsonEnvelopeEffect({
     packageManager: context.packageManager,
     projectDir: context.targetDirectory,
     cliPackage: PRISMA_PLATFORM_CLI_PACKAGE,
@@ -119,8 +120,8 @@ export const initializeAgentSkills = Effect.fn("PrismaSetup.initializeSkills")(f
 
 const MigrationPlanResultSchema = Schema.Struct({
   to: Schema.optionalKey(Schema.Unknown),
-  dir: Schema.optionalKey(Schema.Unknown),
-  baselineDir: Schema.optionalKey(Schema.Unknown),
+  path: Schema.optionalKey(Schema.Unknown),
+  baselinePath: Schema.optionalKey(Schema.Unknown),
 });
 type MigrationPlanResult = typeof MigrationPlanResultSchema.Type;
 
@@ -153,7 +154,7 @@ const setProductionMigrationRef = Effect.fn("PrismaSetup.setProductionRef")(func
   plan: MigrationPlanResult,
 ) {
   const migrationDir =
-    [plan.dir, plan.baselineDir].find((value) => typeof value === "string") ??
+    [plan.path, plan.baselinePath].find((value) => typeof value === "string") ??
     "<the migration directory under migrations/app>";
   if (typeof plan.to !== "string") {
     return yield* withProductionRefAdvice(
