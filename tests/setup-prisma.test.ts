@@ -34,7 +34,8 @@ import {
 const initContract = `// use prisma-8
 
 capabilities {
-  +postgres18
+  +postgres18 // the newest version\r
+
   +postgresDriver
 }
 `;

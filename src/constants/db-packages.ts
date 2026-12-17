@@ -33,3 +33,6 @@ export type OrmPlatformPackage = (typeof ormPlatformPackages)[DatabaseProvider][
 export function getOrmPlatformPackages(provider: DatabaseProvider): string[] {
   return [...ormPlatformPackages[provider]];
 }
+
+// The version Prisma Postgres runs. `prisma orm init` writes the newest version's capabilities.
+export const PRISMA_POSTGRES_VERSION = 17;

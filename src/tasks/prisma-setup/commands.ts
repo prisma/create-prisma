@@ -10,6 +10,7 @@ import type {
   PackageManager,
   PrismaSetupCommandInput,
 } from "../../types";
+import { PRISMA_POSTGRES_VERSION } from "../../constants/db-packages";
 import { PRISMA_PLATFORM_CLI_PACKAGE } from "../../constants/dependencies";
 import { CreateCancellationError } from "../../create-outcome";
 import { CommandExecutionError } from "../../services/command-runner";
@@ -25,7 +26,7 @@ import {
   runPrismaJsonResultEffect,
   runPrismaJsonEnvelopeEffect,
 } from "../prisma-cli";
-import { requirePrismaPostgresVersion } from "./project-files";
+import { setContractPostgresVersion } from "./project-files";
 import type { PrismaSetupContext } from "./types";
 import type { ExistingAppContext } from "../../commands/create-context";
 
@@ -106,8 +107,9 @@ export const runPrismaInit = Effect.fn("PrismaSetup.init")(function* (
     "--skip-install",
   ]);
   if (context.databaseProvider === "postgres" && context.authoring === "psl") {
-    yield* requirePrismaPostgresVersion(
+    yield* setContractPostgresVersion(
       path.join(projectDir, getContractPath(context.authoring, template)),
+      PRISMA_POSTGRES_VERSION,
     );
   }
 });
