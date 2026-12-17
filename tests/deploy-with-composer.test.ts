@@ -15,6 +15,7 @@ import {
   PrismaCliCommandError,
 } from "../src/tasks/deploy-with-composer";
 import { ComposerDeployCommandResultSchema } from "../src/tasks/composer/deployment-result";
+import { selectDeploymentWorkspace } from "../src/tasks/composer/auth";
 import { ensureProjectNameAvailable } from "../src/tasks/composer/projects";
 import { getErrorMessage, redactSecrets } from "../src/utils/errors";
 import {
@@ -88,6 +89,47 @@ describe("findProjectNameCollisions", () => {
 
   test("does not treat a differently-cased name as the same project", () => {
     expect(findProjectNameCollisions([{ id: "proj_upper", name: "My-App" }], "my-app")).toEqual([]);
+  });
+});
+
+describe("selectDeploymentWorkspace with an environment credential", () => {
+  const activeWorkspace = { id: "cmhj87abc", name: "Acme" };
+
+  const select = (workspace: string) =>
+    applicationRuntime.runPromiseExit(
+      selectDeploymentWorkspace({
+        packageManager: "npm",
+        projectDir: process.cwd(),
+        shouldPrompt: false,
+        workspace,
+        authState: { authenticated: true, workspace: activeWorkspace, source: "environment" },
+        output: new PassThrough(),
+      }).pipe(
+        Effect.provideService(CommandRunner, {
+          run: () => Effect.die("The environment credential never switches workspace"),
+          runChecked: () => Effect.die("Not used"),
+        }),
+      ),
+    );
+
+  test("accepts the workspace id with its wksp_ prefix", async () => {
+    const exit = await select("wksp_cmhj87abc");
+    expect(Exit.isSuccess(exit) ? exit.value : undefined).toEqual(activeWorkspace);
+  });
+
+  test("accepts the bare workspace id and the workspace name", async () => {
+    for (const workspace of ["cmhj87abc", "Acme"]) {
+      const exit = await select(workspace);
+      expect(Exit.isSuccess(exit) ? exit.value : undefined).toEqual(activeWorkspace);
+    }
+  });
+
+  test("refuses a different workspace", async () => {
+    const exit = await select("wksp_other");
+    expect(Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined).toMatchObject({
+      stage: "select_workspace",
+      reason: "workspace_mismatch",
+    });
   });
 });
 

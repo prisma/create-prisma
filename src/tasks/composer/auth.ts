@@ -11,6 +11,7 @@ import {
   nullWhenAbsent,
   runPrismaJsonResultEffect,
 } from "../prisma-cli";
+import { stripResourcePrefix } from "./projects";
 import { getWorkspaceLabel, PrismaCliWorkspaceSchema } from "./workspace";
 
 export const WhoamiResultSchema = Schema.Struct({
@@ -127,7 +128,8 @@ export const selectDeploymentWorkspace = Effect.fn("Deployment.selectWorkspace")
     if (options.workspace) {
       if (options.authState.source === "environment") {
         if (
-          options.workspace === activeWorkspace.id ||
+          stripResourcePrefix(options.workspace, "wksp") ===
+            stripResourcePrefix(activeWorkspace.id, "wksp") ||
           options.workspace === activeWorkspace.name
         ) {
           return activeWorkspace;
