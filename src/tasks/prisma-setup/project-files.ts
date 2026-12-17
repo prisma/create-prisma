@@ -57,16 +57,15 @@ export const setContractPostgresVersion = Effect.fn("PrismaSetup.setContractPost
     const contract = yield* fs.readFileString(contractPath);
     const capabilitiesBlock = /^capabilities\s*\{[^}]*\}/m;
     const versionInclusion = /^([ \t]*\+)postgres\d+\b/m;
-    const block = capabilitiesBlock.exec(contract)?.[0];
-    if (!block || !versionInclusion.test(block)) {
+    const match = capabilitiesBlock.exec(contract);
+    if (!match || !versionInclusion.test(match[0])) {
       return yield* Effect.fail(
         new Error(`${contractPath} has no PostgreSQL version in its capabilities block.`),
       );
     }
-    const updated = contract.replace(
-      block,
-      block.replace(versionInclusion, `$1postgres${version}`),
-    );
+    const block = match[0].replace(versionInclusion, `$1postgres${version}`);
+    const updated =
+      contract.slice(0, match.index) + block + contract.slice(match.index + match[0].length);
     if (updated !== contract) yield* fs.writeFileString(contractPath, updated);
   },
 );
