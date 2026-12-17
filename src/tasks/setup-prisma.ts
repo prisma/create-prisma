@@ -93,14 +93,16 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
         `Installing dependencies with ${getInstallCommand(context.packageManager)}...`,
       ),
     );
-    yield* atCreateStage(
-      installProjectDependenciesEffect(context.packageManager, projectDir, {
-        verbose: context.verbose,
-        json: context.json,
-      }),
-      "install_dependencies",
-      "dependency_install_failed",
-    );
+    if (!context.skipInstall) {
+      yield* atCreateStage(
+        installProjectDependenciesEffect(context.packageManager, projectDir, {
+          verbose: context.verbose,
+          json: context.json,
+        }),
+        "install_dependencies",
+        "dependency_install_failed",
+      );
+    }
 
     yield* Effect.sync(() => progress?.message("Preparing Prisma 8 project files..."));
     yield* atCreateStage(
@@ -130,7 +132,7 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
       "project_configuration_failed",
     );
 
-    if (context.skillAgents.length > 0) {
+    if (!context.skipInstall && context.skillAgents.length > 0) {
       yield* Effect.sync(() => progress?.message("Installing Prisma agent skills..."));
       yield* atCreateStage(
         initializeAgentSkills(context, projectDir),
@@ -139,20 +141,22 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
       );
     }
 
-    yield* Effect.sync(() => progress?.message("Generating Prisma 8 contract artifacts..."));
-    yield* atCreateStage(
-      runPrismaCli(context, projectDir, ["contract", "emit"]),
-      "emit_contract",
-      "contract_emit_failed",
-    );
-
-    if (context.databaseProvider === "postgres") {
-      yield* Effect.sync(() => progress?.message("Authoring the baseline migration..."));
+    if (!context.skipInstall) {
+      yield* Effect.sync(() => progress?.message("Generating Prisma 8 contract artifacts..."));
       yield* atCreateStage(
-        createBaselineMigration(context, projectDir),
-        "plan_migration",
-        "migration_plan_failed",
+        runPrismaCli(context, projectDir, ["contract", "emit"]),
+        "emit_contract",
+        "contract_emit_failed",
       );
+
+      if (context.databaseProvider === "postgres") {
+        yield* Effect.sync(() => progress?.message("Authoring the baseline migration..."));
+        yield* atCreateStage(
+          createBaselineMigration(context, projectDir),
+          "plan_migration",
+          "migration_plan_failed",
+        );
+      }
     }
 
     if (options.initializeGit) {
@@ -201,20 +205,21 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
     ),
   );
 
-  const deployment = context.shouldDeploy
-    ? yield* deployNewProjectWithComposerEffect({
-        appName: projectName,
-        packageManager: context.packageManager,
-        projectDir,
-        shouldPromptForWorkspace: context.shouldPromptForWorkspace,
-        verbose: context.verbose,
-        output: context.output,
-        allowInteractiveLogin: !context.json,
-        json: context.json,
-        ...(context.workspace ? { workspace: context.workspace } : {}),
-        ...(context.region ? { region: context.region } : {}),
-      })
-    : null;
+  const deployment =
+    context.shouldDeploy && !context.skipInstall
+      ? yield* deployNewProjectWithComposerEffect({
+          appName: projectName,
+          packageManager: context.packageManager,
+          projectDir,
+          shouldPromptForWorkspace: context.shouldPromptForWorkspace,
+          verbose: context.verbose,
+          output: context.output,
+          allowInteractiveLogin: !context.json,
+          json: context.json,
+          ...(context.workspace ? { workspace: context.workspace } : {}),
+          ...(context.region ? { region: context.region } : {}),
+        })
+      : null;
 
   const nextSteps = buildNextSteps(context, options);
   const warnings =
@@ -234,12 +239,12 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
   });
   yield* Effect.sync(() => {
     if (projectSummary) {
-      note(projectSummary, context.shouldDeploy ? "Deployment" : "Project", {
+      note(projectSummary, deployment ? "Deployment" : "Project", {
         output: context.output,
       });
     }
     note(formatNextSteps(nextSteps), "Next steps", { output: context.output });
-    outro(context.shouldDeploy ? "Prisma 8 app deployed." : "Prisma 8 project ready.", {
+    outro(deployment ? "Prisma 8 app deployed." : "Prisma 8 project ready.", {
       output: context.output,
     });
   });

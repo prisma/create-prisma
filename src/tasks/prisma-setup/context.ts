@@ -166,6 +166,17 @@ export const collectPrismaSetupContextEffect = Effect.fn("PrismaSetup.collectCon
 ) {
   const projectDir = path.resolve(options.projectDir ?? process.cwd());
   const { json, output, useDefaults } = resolveExecutionSettings(input);
+  if (input.skipInstall === true && input.deploy === true) {
+    const message =
+      "--skip-install cannot be combined with --deploy: deploying builds the app, which needs its dependencies installed. Drop --deploy, or install first and deploy without --skip-install.";
+    yield* Effect.sync(() => cancel(message, { output }));
+    return yield* new CreateFailure({
+      stage: "collect_context",
+      reason: "invalid_input",
+      message,
+      errorReported: true,
+    });
+  }
   const requestedSkillAgents =
     input.skills === undefined
       ? undefined
@@ -185,12 +196,15 @@ export const collectPrismaSetupContextEffect = Effect.fn("PrismaSetup.collectCon
   const skillAgents: readonly AgentSkillTarget[] =
     requestedSkillAgents ?? (useDefaults ? agentSkillTargets : yield* promptForAgentSkills(output));
   const shouldDeploy =
-    input.deploy ??
-    (json ? true : useDefaults ? false : yield* promptForDeployment(databaseProvider, output));
+    input.skipInstall === true
+      ? false
+      : (input.deploy ??
+        (json ? true : useDefaults ? false : yield* promptForDeployment(databaseProvider, output)));
   return {
     projectDir,
     verbose: input.verbose === true,
     json,
+    skipInstall: input.skipInstall === true,
     output,
     databaseProvider,
     authoring,
