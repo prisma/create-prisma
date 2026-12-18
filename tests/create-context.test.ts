@@ -235,6 +235,11 @@ describe("non-empty target directory", () => {
       operation: "orm_init",
       project: { name: "shop", path: path.join(rootDir, "shop") },
       initialization: { schemaPath: "src/prisma/contract.prisma" },
+      nextSteps: [
+        "Edit your schema, then emit again",
+        "Set up the Prisma agent skills: prisma init",
+      ],
+      warnings: ["Set a package type."],
     });
     expect(warn.mock.calls.map((call) => call[0])).toContain("Set a package type.");
     expect(note.mock.calls[0]?.slice(0, 2)).toEqual([

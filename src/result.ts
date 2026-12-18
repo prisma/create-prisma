@@ -17,7 +17,7 @@ export const CREATE_PRISMA_RESULT_SCHEMA_VERSION = 1 as const;
 
 export const PrismaWorkspaceSchema = Schema.Struct({
   id: Schema.String,
-  name: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  name: Schema.NullOr(Schema.String),
 });
 export type PrismaWorkspace = typeof PrismaWorkspaceSchema.Type;
 
@@ -77,6 +77,8 @@ export const CreateCommandInitializedResultSchema = Schema.Struct({
   operation: Schema.Literal("orm_init"),
   project: Schema.Struct({ name: Schema.String, path: Schema.String }),
   initialization: Schema.Unknown,
+  nextSteps: Schema.Array(Schema.String),
+  warnings: Schema.Array(Schema.String),
 });
 export type CreateCommandInitializedResult = typeof CreateCommandInitializedResultSchema.Type;
 

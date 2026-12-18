@@ -7,8 +7,7 @@ import type { PrismaSetupContext, PrismaSetupRunOptions } from "./types";
 export const formatNextSteps = (steps: CreateNextStep[]) =>
   steps.map((step) => `${step.command}\n  ${step.description}`).join("\n\n");
 
-const formatPlatformTarget = (name: string | null | undefined, id: string) =>
-  name ? `${name} (${id})` : id;
+const formatPlatformTarget = (name: string | null, id: string) => (name ? `${name} (${id})` : id);
 
 export function formatProjectSummary(options: {
   createdProjectPath?: string;

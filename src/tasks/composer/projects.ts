@@ -1,13 +1,13 @@
 import { Effect, Schema } from "effect";
 
 import { CreateFailure } from "../../create-outcome";
-import { PrismaWorkspaceSchema, type PrismaWorkspace } from "../../result";
+import type { PrismaWorkspace } from "../../result";
 import type { PackageManager, ProjectRegion } from "../../types";
 import { decodePrismaCommandResult, runPrismaJsonCommandEffect } from "../prisma-cli";
-import { getWorkspaceLabel } from "./workspace";
+import { getWorkspaceLabel, PrismaCliWorkspaceSchema, toPrismaWorkspace } from "./workspace";
 
 const ProjectShowResultSchema = Schema.Struct({
-  workspace: PrismaWorkspaceSchema,
+  workspace: PrismaCliWorkspaceSchema,
   project: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({
@@ -138,7 +138,7 @@ export const getProjectDetails = Effect.fn("Deployment.getProjectDetails")(funct
     const result = yield* decodePrismaCommandResult(ProjectShowResultSchema, raw);
     if (!result.project) return undefined;
     return {
-      workspace: result.workspace,
+      workspace: toPrismaWorkspace(result.workspace),
       project: {
         id: result.project.id,
         name: result.project.name,

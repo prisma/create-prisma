@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect";
 import type { Writable } from "node:stream";
 
 import { CreateCancellationError, CreateFailure } from "../../create-outcome";
-import { PrismaWorkspaceSchema } from "../../result";
+import type { PrismaWorkspace } from "../../result";
 import type { PackageManager } from "../../types";
 import { getLocalPackageBinaryCommand, getRunScriptCommand } from "../../utils/package-manager";
 import {
@@ -12,14 +12,18 @@ import {
   runPrismaJsonCommandEffect,
 } from "../prisma-cli";
 import { stripResourcePrefix } from "./projects";
-import { getWorkspaceLabel } from "./workspace";
+import { getWorkspaceLabel, PrismaCliWorkspaceSchema, toPrismaWorkspace } from "./workspace";
 
 const WhoamiResultSchema = Schema.Struct({
   authenticated: Schema.Boolean,
-  workspace: Schema.optionalKey(Schema.NullOr(PrismaWorkspaceSchema)),
+  workspace: Schema.optionalKey(Schema.NullOr(PrismaCliWorkspaceSchema)),
   source: Schema.optionalKey(Schema.NullOr(Schema.Literals(["stored", "environment"]))),
 });
-export type WhoamiResult = typeof WhoamiResultSchema.Type;
+export type WhoamiResult = {
+  authenticated: boolean;
+  workspace: PrismaWorkspace | null;
+  source: "stored" | "environment" | null;
+};
 
 const WorkspaceListResultSchema = Schema.Struct({
   items: Schema.Array(
@@ -30,7 +34,7 @@ const WorkspaceListResultSchema = Schema.Struct({
   ),
 });
 
-const WorkspaceUseResultSchema = Schema.Struct({ workspace: PrismaWorkspaceSchema });
+const WorkspaceUseResultSchema = Schema.Struct({ workspace: PrismaCliWorkspaceSchema });
 
 export const ensureAuthentication = Effect.fn("Deployment.ensureAuthentication")(
   function* (options: {
@@ -46,7 +50,12 @@ export const ensureAuthentication = Effect.fn("Deployment.ensureAuthentication")
         projectDir: options.projectDir,
         args: ["auth", "whoami"],
       });
-      return yield* decodePrismaCommandResult(WhoamiResultSchema, raw);
+      const result = yield* decodePrismaCommandResult(WhoamiResultSchema, raw);
+      return {
+        authenticated: result.authenticated,
+        workspace: result.workspace ? toPrismaWorkspace(result.workspace) : null,
+        source: result.source ?? null,
+      } satisfies WhoamiResult;
     });
 
     const authState = yield* whoami();
@@ -102,7 +111,9 @@ const useWorkspace = Effect.fn("Deployment.useWorkspace")(function* (options: {
     projectDir: options.projectDir,
     args: ["auth", "workspace", "use", options.workspace],
   });
-  return (yield* decodePrismaCommandResult(WorkspaceUseResultSchema, raw)).workspace;
+  return toPrismaWorkspace(
+    (yield* decodePrismaCommandResult(WorkspaceUseResultSchema, raw)).workspace,
+  );
 });
 
 export const selectDeploymentWorkspace = Effect.fn("Deployment.selectWorkspace")(
