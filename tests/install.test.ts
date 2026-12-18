@@ -944,10 +944,8 @@ describe("generated templates", () => {
                     "minimumReleaseAgeExclude:",
                     '  - "@prisma/*"',
                     "overrides:",
-                    ...effectPackages.map((name) =>
-                      name === "effect"
-                        ? `  effect: "${dependencyVersionMap.effect}"`
-                        : `  "${name}": "${dependencyVersionMap.effect}"`,
+                    ...effectPackages.map(
+                      (name) => `  "${name}": "${dependencyVersionMap.effect}"`,
                     ),
                     "",
                   ].join("\n"),
