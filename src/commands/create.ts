@@ -17,7 +17,7 @@ import {
 import { scaffoldCreateFrameworkTemplateEffect } from "../templates/render-create-template";
 import { writeCreateTemplateDependenciesEffect } from "../tasks/install";
 import { executePrismaSetupContextEffect } from "../tasks/setup-prisma";
-import { getNextActionSteps } from "../tasks/prisma-cli";
+import { getNextActions } from "../tasks/prisma-cli";
 import { runExistingPrismaInit } from "../tasks/prisma-setup/commands";
 import { decodeCreateCommandInput, type CreateCommandInput } from "../types";
 import { getCreatePrismaIntro } from "../ui/branding";
@@ -55,10 +55,15 @@ const initializeExistingApp = Effect.fn("Create.initExisting")(function* (
       diagnostic.severity === "warn" ? (diagnostic.summary ?? diagnostic.message) : undefined;
     return text ? [text] : [];
   });
-  const nextSteps = getNextActionSteps(envelope);
+  const nextActions = getNextActions(envelope);
   yield* Effect.sync(() => {
     for (const warning of warningTexts) log.warn(warning, { output });
-    if (nextSteps.length > 0) note(nextSteps.join("\n"), "Next steps", { output });
+    if (nextActions.length > 0) {
+      const lines = nextActions.map(({ label, command }) =>
+        command ? `${label}: ${command}` : label,
+      );
+      note(lines.join("\n"), "Next steps", { output });
+    }
     outro("Prisma initialized in your existing app.", { output });
   });
   return {
@@ -67,7 +72,7 @@ const initializeExistingApp = Effect.fn("Create.initExisting")(function* (
     operation: "orm_init",
     project: { name: context.projectPackageName, path: context.targetDirectory },
     initialization: envelope.result,
-    nextSteps,
+    nextActions,
     warnings: warningTexts,
   } satisfies CreateCommandResult;
 });

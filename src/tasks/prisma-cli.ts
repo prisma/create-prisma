@@ -1,6 +1,7 @@
 import { Effect, Option, Schema } from "effect";
 
 import { PrismaCliCommandError } from "../create-outcome";
+import { PrismaCliNextActionSchema, type PrismaCliNextAction } from "../result";
 import { CommandExecutionError, CommandRunner } from "../services/command-runner";
 import type { PackageManager } from "../types";
 import { getErrorMessage, redactSecrets } from "../utils/errors";
@@ -12,11 +13,6 @@ const PrismaCliDiagnosticSchema = Schema.Struct({
   message: Schema.optionalKey(Schema.String),
   why: Schema.optionalKey(Schema.String),
   severity: Schema.optionalKey(Schema.Literals(["error", "warn", "info"])),
-});
-
-const PrismaCliNextActionSchema = Schema.Struct({
-  label: Schema.String,
-  command: Schema.optionalKey(Schema.String),
 });
 
 const PrismaCliEnvelopeSchema = Schema.Struct({
@@ -33,11 +29,16 @@ const decodePrismaCliEnvelope = Schema.decodeUnknownExit(PrismaCliEnvelopeSchema
 
 const decodeNextAction = Schema.decodeUnknownOption(PrismaCliNextActionSchema);
 
-export function getNextActionSteps(envelope: PrismaCliEnvelope): string[] {
+export function getNextActions(envelope: PrismaCliEnvelope): PrismaCliNextAction[] {
   return (envelope.nextActions ?? []).flatMap((value) => {
     const action = Option.getOrUndefined(decodeNextAction(value));
-    if (!action) return [];
-    return [action.command ? `${action.label}: ${action.command}` : action.label];
+    return action
+      ? [
+          action.command
+            ? { label: action.label, command: action.command }
+            : { label: action.label },
+        ]
+      : [];
   });
 }
 

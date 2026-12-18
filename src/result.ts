@@ -34,6 +34,12 @@ export const ComposerDeployResultSchema = Schema.Struct({
 });
 export type ComposerDeployResult = typeof ComposerDeployResultSchema.Type;
 
+export const PrismaCliNextActionSchema = Schema.Struct({
+  label: Schema.String,
+  command: Schema.optionalKey(Schema.String),
+});
+export type PrismaCliNextAction = typeof PrismaCliNextActionSchema.Type;
+
 export const CreateNextStepSchema = Schema.Struct({
   command: Schema.String,
   description: Schema.String,
@@ -77,7 +83,7 @@ export const CreateCommandInitializedResultSchema = Schema.Struct({
   operation: Schema.Literal("orm_init"),
   project: Schema.Struct({ name: Schema.String, path: Schema.String }),
   initialization: Schema.Unknown,
-  nextSteps: Schema.Array(Schema.String),
+  nextActions: Schema.Array(PrismaCliNextActionSchema),
   warnings: Schema.Array(Schema.String),
 });
 export type CreateCommandInitializedResult = typeof CreateCommandInitializedResultSchema.Type;

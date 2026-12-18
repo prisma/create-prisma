@@ -235,9 +235,9 @@ describe("non-empty target directory", () => {
       operation: "orm_init",
       project: { name: "shop", path: path.join(rootDir, "shop") },
       initialization: { schemaPath: "src/prisma/contract.prisma" },
-      nextSteps: [
-        "Edit your schema, then emit again",
-        "Set up the Prisma agent skills: prisma init",
+      nextActions: [
+        { label: "Edit your schema, then emit again" },
+        { label: "Set up the Prisma agent skills", command: "prisma init" },
       ],
       warnings: ["Set a package type."],
     });
