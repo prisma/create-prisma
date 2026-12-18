@@ -216,6 +216,7 @@ describe("non-empty target directory", () => {
                 ],
                 nextActions: [
                   { kind: "edit-file", label: "Edit your schema, then emit again" },
+                  { kind: "a-later-kind" },
                   {
                     kind: "run-command",
                     label: "Set up the Prisma agent skills",

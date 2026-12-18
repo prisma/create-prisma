@@ -17,6 +17,7 @@ import {
 import { scaffoldCreateFrameworkTemplateEffect } from "../templates/render-create-template";
 import { writeCreateTemplateDependenciesEffect } from "../tasks/install";
 import { executePrismaSetupContextEffect } from "../tasks/setup-prisma";
+import { getNextActionSteps } from "../tasks/prisma-cli";
 import { runExistingPrismaInit } from "../tasks/prisma-setup/commands";
 import { decodeCreateCommandInput, type CreateCommandInput } from "../types";
 import { getCreatePrismaIntro } from "../ui/branding";
@@ -52,9 +53,7 @@ const initializeExistingApp = Effect.fn("Create.initExisting")(function* (
   const warnings = (envelope.diagnostics ?? []).filter(
     (diagnostic) => diagnostic.severity === "warn",
   );
-  const nextSteps = (envelope.nextActions ?? []).map((action) =>
-    action.command ? `${action.label}: ${action.command}` : action.label,
-  );
+  const nextSteps = getNextActionSteps(envelope);
   yield* Effect.sync(() => {
     for (const warning of warnings) {
       const text = warning.summary ?? warning.message;

@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 import { PrismaCliCommandError } from "../create-outcome";
 import { CommandExecutionError, CommandRunner } from "../services/command-runner";
@@ -26,10 +26,20 @@ const PrismaCliEnvelopeSchema = Schema.Struct({
   result: Schema.optionalKey(Schema.Unknown),
   error: Schema.optionalKey(PrismaCliDiagnosticSchema),
   diagnostics: Schema.optionalKey(Schema.Array(PrismaCliDiagnosticSchema)),
-  nextActions: Schema.optionalKey(Schema.Array(PrismaCliNextActionSchema)),
+  nextActions: Schema.optionalKey(Schema.Array(Schema.Unknown)),
 });
 export type PrismaCliEnvelope = typeof PrismaCliEnvelopeSchema.Type;
 const decodePrismaCliEnvelope = Schema.decodeUnknownExit(PrismaCliEnvelopeSchema);
+
+const decodeNextAction = Schema.decodeUnknownOption(PrismaCliNextActionSchema);
+
+export function getNextActionSteps(envelope: PrismaCliEnvelope): string[] {
+  return (envelope.nextActions ?? []).flatMap((value) => {
+    const action = Option.getOrUndefined(decodeNextAction(value));
+    if (!action) return [];
+    return [action.command ? `${action.label}: ${action.command}` : action.label];
+  });
+}
 
 export function parsePrismaCliEnvelope(output: string): PrismaCliEnvelope {
   const lines = output
