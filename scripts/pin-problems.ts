@@ -131,6 +131,18 @@ export function findPinProblem(pins: Pins, registry: RegistryMetadata): string |
   return undefined;
 }
 
+export function findPrismaDevDependencyProblem(
+  cliPin: string,
+  devDependency: string | undefined,
+): string | undefined {
+  if (devDependency === cliPin) return undefined;
+  return (
+    `create-prisma's own prisma devDependency is ${devDependency ?? "missing"}, but apps pin prisma to ${cliPin}.\n` +
+    `Its tests check prisma's --json output against the schemas that version publishes, ` +
+    `so set the devDependency in package.json to ${cliPin}.`
+  );
+}
+
 export type PeerMetadata = {
   packageSpec: string;
   peerDependencies: Dependencies;

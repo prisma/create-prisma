@@ -28,6 +28,11 @@ const TEST_TIMEOUT = Number(process.env.CREATE_PRISMA_E2E_TIMEOUT_MS ?? 300_000)
 const tempRoots: string[] = [];
 const TEST_PSL_CONTRACT = `// use prisma-8
 
+capabilities {
+  +postgres17
+  +postgresDriver
+}
+
 model User {
   id    Int    @id @default(autoincrement())
   email String @unique
@@ -288,7 +293,10 @@ describe("create-prisma e2e", () => {
       const retried = await runCreatePrismaJson(rootDir, [...args, "--force"]);
       expect(retried.result).toMatchObject({ ok: true });
       expect(retried.exitCode).toBe(0);
-      expect(await readFile(contractPath, "utf8")).not.toContain("// User modification");
+      const createdContract = await readFile(contractPath, "utf8");
+      expect(createdContract).not.toContain("// User modification");
+      expect(createdContract).toContain("+postgres17");
+      expect(createdContract).not.toContain("+postgres18");
       expect(await readFile(path.join(projectDir, "keep.txt"), "utf8")).toBe(
         "Unrelated user file\n",
       );

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import {
+  findPrismaDevDependencyProblem,
   findPinProblem,
   findPlatformPackageProblem,
   findYarnPeerProblem,
@@ -127,6 +128,24 @@ describe("findPinProblem", () => {
     );
     expect(findPinProblem(pins, registry({ composer: { alchemy: "2.0.0-beta.83" } }))).toContain(
       "alchemy@2.0.0-beta.83",
+    );
+  });
+});
+
+describe("findPrismaDevDependencyProblem", () => {
+  test("accepts a devDependency equal to the prisma pin", () => {
+    expect(findPrismaDevDependencyProblem("8.0.0-rc.43", "8.0.0-rc.43")).toBeUndefined();
+  });
+
+  test("reports a devDependency that differs from the prisma pin", () => {
+    expect(findPrismaDevDependencyProblem("8.0.0-rc.43", "8.0.0-rc.42")).toContain(
+      "set the devDependency in package.json to 8.0.0-rc.43",
+    );
+  });
+
+  test("reports a missing devDependency", () => {
+    expect(findPrismaDevDependencyProblem("8.0.0-rc.43", undefined)).toContain(
+      "devDependency is missing",
     );
   });
 });
@@ -404,10 +423,10 @@ const npmPeersToday: Record<string, Record<string, string>> = {
     "@prisma/orm-family-sql": ormVersion,
   },
   "@prisma/orm-toolchain": {
-    "@prisma/cli-engine": "0.10.4",
+    "@prisma/cli-engine": dependencyVersionMap["@prisma/cli-engine"],
     "@prisma/orm-framework": ormVersion,
   },
-  alchemy: { effect: "^4.1.4" },
+  alchemy: { effect: `^${dependencyVersionMap.effect}` },
 };
 
 async function runCheckPins(
@@ -415,6 +434,7 @@ async function runCheckPins(
     toolchainVersion?: string;
     extraPeers?: Record<string, Record<string, string>>;
     publishedVersions?: Record<string, string[]>;
+    prismaDevDependency?: string;
   } = {},
 ) {
   const toolchainVersion = options.toolchainVersion ?? ormVersion;
@@ -469,9 +489,20 @@ async function runCheckPins(
     ].join("\n"),
   );
   await chmod(npmStub, 0o755);
+  const packageJsonPath = path.join(binDir, "package.json");
+  await writeFile(
+    packageJsonPath,
+    JSON.stringify({
+      devDependencies: { prisma: options.prismaDevDependency ?? dependencyVersionMap.prisma },
+    }),
+  );
   try {
     const result = Bun.spawnSync(["bun", "scripts/check-pins.ts"], {
-      env: { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}` },
+      env: {
+        ...process.env,
+        PATH: `${binDir}${path.delimiter}${process.env.PATH}`,
+        CREATE_PRISMA_PACKAGE_JSON: packageJsonPath,
+      },
     });
     return {
       exitCode: result.exitCode,
@@ -488,6 +519,14 @@ describe("check:pins", () => {
     const { exitCode, stdout } = await runCheckPins();
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Peers of the other packages an app lists are not checked.");
+  });
+
+  test("exits non-zero when create-prisma's prisma devDependency differs from the pin", async () => {
+    const { exitCode, stderr } = await runCheckPins({ prismaDevDependency: "8.0.0-rc.0" });
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain(
+      `set the devDependency in package.json to ${dependencyVersionMap.prisma}`,
+    );
   });
 
   test("exits non-zero when prisma bundles another ORM toolchain", async () => {

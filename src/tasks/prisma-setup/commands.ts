@@ -1,5 +1,5 @@
 import { log } from "@clack/prompts";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Predicate, Schema } from "effect";
 import path from "node:path";
 
 import { getCreatePrismaSourceDir } from "../../templates/render-create-template";
@@ -10,6 +10,7 @@ import type {
   PackageManager,
   PrismaSetupCommandInput,
 } from "../../types";
+import { PRISMA_POSTGRES_VERSION } from "../../constants/db-packages";
 import { PRISMA_PLATFORM_CLI_PACKAGE } from "../../constants/dependencies";
 import { CreateCancellationError } from "../../create-outcome";
 import { CommandExecutionError } from "../../services/command-runner";
@@ -22,8 +23,10 @@ import {
   decodePrismaCommandResult,
   isPrismaCliCancellation,
   PrismaCliCommandError,
-  runPrismaJsonCommandEffect,
+  runPrismaJsonResultEffect,
+  runPrismaJsonEnvelopeEffect,
 } from "../prisma-cli";
+import { setContractPostgresVersion } from "./project-files";
 import type { PrismaSetupContext } from "./types";
 import type { ExistingAppContext } from "../../commands/create-context";
 
@@ -39,7 +42,7 @@ export const runExistingPrismaInit = Effect.fn("PrismaSetup.initExisting")(funct
 ) {
   // Run the same pinned CLI the starters use, so `bun run check:pins` and the
   // release bump decide which Prisma version adds the ORM to an existing app.
-  return yield* runPrismaJsonCommandEffect({
+  return yield* runPrismaJsonEnvelopeEffect({
     packageManager: context.packageManager,
     projectDir: context.targetDirectory,
     cliPackage: PRISMA_PLATFORM_CLI_PACKAGE,
@@ -70,7 +73,7 @@ export const runPrismaCli = Effect.fn("PrismaSetup.runCli")(function* (
       log.step([invocation.command, ...invocation.args].join(" "), { output: context.output });
     }
   });
-  return yield* runPrismaJsonCommandEffect({
+  return yield* runPrismaJsonResultEffect({
     packageManager: context.packageManager,
     projectDir,
     args,
@@ -103,6 +106,12 @@ export const runPrismaInit = Effect.fn("PrismaSetup.init")(function* (
     getContractPath(context.authoring, template),
     "--skip-install",
   ]);
+  if (context.databaseProvider === "postgres" && context.authoring === "psl") {
+    yield* setContractPostgresVersion(
+      path.join(projectDir, getContractPath(context.authoring, template)),
+      PRISMA_POSTGRES_VERSION,
+    );
+  }
 });
 
 export const initializeAgentSkills = Effect.fn("PrismaSetup.initializeSkills")(function* (
@@ -118,19 +127,38 @@ export const initializeAgentSkills = Effect.fn("PrismaSetup.initializeSkills")(f
 });
 
 const MigrationPlanResultSchema = Schema.Struct({
-  to: Schema.optionalKey(Schema.Unknown),
-  dir: Schema.optionalKey(Schema.Unknown),
-  baselineDir: Schema.optionalKey(Schema.Unknown),
+  to: Schema.optionalKey(Schema.String),
+  path: Schema.optionalKey(Schema.String),
+  baselinePath: Schema.optionalKey(Schema.String),
 });
+
 type MigrationPlanResult = typeof MigrationPlanResultSchema.Type;
+
+const ReportedMigrationDirSchema = Schema.Struct({
+  path: Schema.optionalKey(Schema.Unknown),
+  baselinePath: Schema.optionalKey(Schema.Unknown),
+});
+
+const findReportedMigrationDir = (result: unknown): string | undefined => {
+  const reported = Option.getOrUndefined(
+    Schema.decodeUnknownOption(ReportedMigrationDirSchema)(result),
+  );
+  return [reported?.path, reported?.baselinePath].find(Predicate.isString);
+};
 
 const withProductionRefAdvice = (
   error: PrismaCliCommandError | CommandExecutionError,
   packageManager: PackageManager,
-  migrationDir: string,
+  migrationDir: string | undefined,
 ) =>
   new PrismaCliCommandError({
-    message: `${error.message}\nThe baseline migration was written to ${migrationDir}, but the production ref was not set. Run \`${getLocalPackageBinaryCommand(packageManager, "prisma", ["migration", "ref", "set", "production", migrationDir])}\` before deploying.`,
+    message: [
+      error.message,
+      migrationDir
+        ? `The baseline migration was written to ${migrationDir}, but the production ref was not set.`
+        : "The production ref was not set.",
+      `Run \`${getLocalPackageBinaryCommand(packageManager, "prisma", ["migration", "ref", "set", "production", migrationDir ?? "<the migration directory under migrations/app>"])}\` before deploying.`,
+    ].join("\n"),
     ...(error instanceof PrismaCliCommandError
       ? {
           ...(error.command === undefined ? {} : { command: error.command }),
@@ -152,10 +180,8 @@ const setProductionMigrationRef = Effect.fn("PrismaSetup.setProductionRef")(func
   projectDir: string,
   plan: MigrationPlanResult,
 ) {
-  const migrationDir =
-    [plan.dir, plan.baselineDir].find((value) => typeof value === "string") ??
-    "<the migration directory under migrations/app>";
-  if (typeof plan.to !== "string") {
+  const migrationDir = plan.path ?? plan.baselinePath;
+  if (plan.to === undefined) {
     return yield* withProductionRefAdvice(
       new PrismaCliCommandError({
         message:
@@ -176,9 +202,11 @@ export const createBaselineMigration = Effect.fn("PrismaSetup.createBaseline")(f
   context: PrismaSetupContext,
   projectDir: string,
 ) {
-  const plan = yield* decodePrismaCommandResult(
-    MigrationPlanResultSchema,
-    yield* runPrismaCli(context, projectDir, ["migration", "plan", "--name", "init"]),
+  const result = yield* runPrismaCli(context, projectDir, ["migration", "plan", "--name", "init"]);
+  const plan = yield* decodePrismaCommandResult(MigrationPlanResultSchema, result).pipe(
+    Effect.mapError((error) =>
+      withProductionRefAdvice(error, context.packageManager, findReportedMigrationDir(result)),
+    ),
   );
   yield* setProductionMigrationRef(context, projectDir, plan);
 });

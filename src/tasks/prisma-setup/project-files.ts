@@ -50,3 +50,22 @@ export const ensureComposerTypeScriptOptions = Effect.fn(
   }
   yield* fs.writeFileString(tsconfigPath, updated);
 });
+
+export const setContractPostgresVersion = Effect.fn("PrismaSetup.setContractPostgresVersion")(
+  function* (contractPath: string, version: number) {
+    const fs = yield* FileSystem.FileSystem;
+    const contract = yield* fs.readFileString(contractPath);
+    const capabilitiesBlock = /^capabilities\s*\{[^}]*\}/m;
+    const versionInclusion = /^([ \t]*\+)postgres\d+\b/m;
+    const match = capabilitiesBlock.exec(contract);
+    if (!match || !versionInclusion.test(match[0])) {
+      return yield* Effect.fail(
+        new Error(`${contractPath} has no PostgreSQL version in its capabilities block.`),
+      );
+    }
+    const block = match[0].replace(versionInclusion, `$1postgres${version}`);
+    const updated =
+      contract.slice(0, match.index) + block + contract.slice(match.index + match[0].length);
+    if (updated !== contract) yield* fs.writeFileString(contractPath, updated);
+  },
+);

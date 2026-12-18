@@ -1,28 +1,32 @@
 import { Effect, Schema } from "effect";
 
 import { CreateFailure } from "../../create-outcome";
-import { PrismaWorkspaceSchema, type PrismaWorkspace } from "../../result";
+import type { PrismaWorkspace } from "../../result";
 import type { PackageManager, ProjectRegion } from "../../types";
-import { decodePrismaCommandResult, runPrismaJsonCommandEffect } from "../prisma-cli";
-import { getWorkspaceLabel } from "./workspace";
+import {
+  decodePrismaCommandResult,
+  nullWhenAbsent,
+  runPrismaJsonResultEffect,
+} from "../prisma-cli";
+import { getWorkspaceLabel, PrismaCliWorkspaceSchema } from "./workspace";
 
-const ProjectShowResultSchema = Schema.Struct({
-  workspace: PrismaWorkspaceSchema,
+export const ProjectShowResultSchema = Schema.Struct({
+  workspace: PrismaCliWorkspaceSchema,
   project: Schema.NullOr(
     Schema.Struct({
       id: Schema.String,
       name: Schema.String,
       defaultRegion: Schema.optionalKey(Schema.String),
     }),
-  ),
+  ).pipe(nullWhenAbsent),
 });
 
 const BranchListResultSchema = Schema.Struct({
-  branches: Schema.Array(Schema.Struct({ name: Schema.String })),
+  items: Schema.Array(Schema.Struct({ name: Schema.String })),
 });
 
 const ServiceListResultSchema = Schema.Struct({
-  services: Schema.Array(Schema.Struct({ id: Schema.String })),
+  items: Schema.Array(Schema.Struct({ id: Schema.String })),
 });
 
 const ProjectListResultSchema = Schema.Struct({
@@ -57,8 +61,8 @@ export const ensureProjectNameAvailable = Effect.fn("Deployment.ensureProjectNam
     workspace: PrismaWorkspace;
     region: ProjectRegion;
   }) {
-    const runJson = <A>(schema: Schema.Codec<A>, args: string[]) =>
-      runPrismaJsonCommandEffect({
+    const runJson = <A, I>(schema: Schema.Codec<A, I>, args: string[]) =>
+      runPrismaJsonResultEffect({
         packageManager: options.packageManager,
         projectDir: options.projectDir,
         args,
@@ -77,14 +81,14 @@ export const ensureProjectNameAvailable = Effect.fn("Deployment.ensureProjectNam
     );
 
     if (appProject) {
-      const { branches } = yield* runJson(BranchListResultSchema, [
+      const { items: branches } = yield* runJson(BranchListResultSchema, [
         "branch",
         "list",
         "--project",
         appProject.id,
       ]);
       for (const branch of branches) {
-        const { services } = yield* runJson(ServiceListResultSchema, [
+        const { items: services } = yield* runJson(ServiceListResultSchema, [
           "service",
           "list",
           "--project",
@@ -128,7 +132,7 @@ export const getProjectDetails = Effect.fn("Deployment.getProjectDetails")(funct
   appName: string;
 }) {
   return yield* Effect.gen(function* () {
-    const raw = yield* runPrismaJsonCommandEffect({
+    const raw = yield* runPrismaJsonResultEffect({
       packageManager: options.packageManager,
       projectDir: options.projectDir,
       args: ["project", "show", options.appName],

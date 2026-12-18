@@ -3,35 +3,34 @@ import { Effect, Schema } from "effect";
 import type { Writable } from "node:stream";
 
 import { CreateCancellationError, CreateFailure } from "../../create-outcome";
-import { PrismaWorkspaceSchema } from "../../result";
 import type { PackageManager } from "../../types";
 import { getLocalPackageBinaryCommand, getRunScriptCommand } from "../../utils/package-manager";
 import {
   decodePrismaCommandResult,
   isPrismaCliCancellation,
-  runPrismaJsonCommandEffect,
+  nullWhenAbsent,
+  runPrismaJsonResultEffect,
 } from "../prisma-cli";
 import { stripResourcePrefix } from "./projects";
-import { getWorkspaceLabel } from "./workspace";
+import { getWorkspaceLabel, PrismaCliWorkspaceSchema } from "./workspace";
 
-const WhoamiResultSchema = Schema.Struct({
+export const WhoamiResultSchema = Schema.Struct({
   authenticated: Schema.Boolean,
-  workspace: Schema.NullOr(PrismaWorkspaceSchema),
-  source: Schema.NullOr(Schema.Literals(["stored", "environment"])),
+  workspace: Schema.NullOr(PrismaCliWorkspaceSchema).pipe(nullWhenAbsent),
+  source: Schema.NullOr(Schema.Literals(["stored", "environment"])).pipe(nullWhenAbsent),
 });
 export type WhoamiResult = typeof WhoamiResultSchema.Type;
 
 const WorkspaceListResultSchema = Schema.Struct({
   items: Schema.Array(
     Schema.Struct({
-      workspaceId: Schema.String,
-      workspaceName: Schema.NullOr(Schema.String),
+      workspace: Schema.Struct({ id: Schema.String, name: Schema.optionalKey(Schema.String) }),
       current: Schema.Boolean,
     }),
   ),
 });
 
-const WorkspaceUseResultSchema = Schema.Struct({ workspace: PrismaWorkspaceSchema });
+export const WorkspaceUseResultSchema = Schema.Struct({ workspace: PrismaCliWorkspaceSchema });
 
 export const ensureAuthentication = Effect.fn("Deployment.ensureAuthentication")(
   function* (options: {
@@ -42,7 +41,7 @@ export const ensureAuthentication = Effect.fn("Deployment.ensureAuthentication")
     beforeInteractiveLogin?: () => void;
   }) {
     const whoami = Effect.fn("PrismaCli.whoami")(function* () {
-      const raw = yield* runPrismaJsonCommandEffect({
+      const raw = yield* runPrismaJsonResultEffect({
         packageManager: options.packageManager,
         projectDir: options.projectDir,
         args: ["auth", "whoami"],
@@ -68,7 +67,7 @@ export const ensureAuthentication = Effect.fn("Deployment.ensureAuthentication")
       options.beforeInteractiveLogin?.();
       log.info("Sign in to Prisma to deploy.", { output: options.output });
     });
-    yield* runPrismaJsonCommandEffect({
+    yield* runPrismaJsonResultEffect({
       packageManager: options.packageManager,
       projectDir: options.projectDir,
       args: ["auth", "login"],
@@ -98,7 +97,7 @@ const useWorkspace = Effect.fn("Deployment.useWorkspace")(function* (options: {
   projectDir: string;
   workspace: string;
 }) {
-  const raw = yield* runPrismaJsonCommandEffect({
+  const raw = yield* runPrismaJsonResultEffect({
     packageManager: options.packageManager,
     projectDir: options.projectDir,
     args: ["auth", "workspace", "use", options.workspace],
@@ -149,7 +148,7 @@ export const selectDeploymentWorkspace = Effect.fn("Deployment.selectWorkspace")
     }
 
     if (!options.shouldPrompt || process.stdin.isTTY !== true) return activeWorkspace;
-    const raw = yield* runPrismaJsonCommandEffect({
+    const raw = yield* runPrismaJsonResultEffect({
       packageManager: options.packageManager,
       projectDir: options.projectDir,
       args: ["auth", "workspace", "list"],
@@ -162,10 +161,10 @@ export const selectDeploymentWorkspace = Effect.fn("Deployment.selectWorkspace")
       select({
         message: "Select Prisma workspace for deployment",
         initialValue: activeWorkspace.id,
-        options: available.items.map((workspace) => ({
-          value: workspace.workspaceId,
-          label: workspace.workspaceName ?? workspace.workspaceId,
-          hint: workspace.current ? `${workspace.workspaceId}, current` : workspace.workspaceId,
+        options: available.items.map(({ workspace, current }) => ({
+          value: workspace.id,
+          label: workspace.name ?? workspace.id,
+          hint: current ? `${workspace.id}, current` : workspace.id,
         })),
         output: options.output,
       }),

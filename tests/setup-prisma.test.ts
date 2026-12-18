@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, FileSystem } from "effect";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -17,11 +17,33 @@ import {
   initializeAgentSkills,
   runPrismaInit,
 } from "../src/tasks/prisma-setup/commands";
-import { runPrismaJsonCommandEffect } from "../src/tasks/prisma-cli";
+import { runPrismaJsonResultEffect } from "../src/tasks/prisma-cli";
 import { deploymentPromptNote } from "../src/tasks/prisma-setup/context";
 import { buildNextSteps } from "../src/tasks/prisma-setup/presentation";
 import type { PrismaSetupContext } from "../src/tasks/prisma-setup/types";
 import { collectPrismaSetupContext } from "../src/tasks/setup-prisma";
+import {
+  ormInitResult,
+  prismaFailure,
+  prismaSuccess,
+  resultSchemaFor,
+  schemaErrors,
+  skillsInitResult,
+} from "./prisma-json";
+
+const initContract = `// use prisma-8
+
+capabilities {
+  +postgres18 // the newest version\r
+
+  +postgresDriver
+}
+`;
+
+async function writeInitContract(projectDir: string, contract = initContract) {
+  await mkdir(path.join(projectDir, "src/prisma"), { recursive: true });
+  await writeFile(path.join(projectDir, "src/prisma/contract.prisma"), contract);
+}
 
 async function withTempProject<T>(run: (projectDir: string) => Promise<T>): Promise<T> {
   const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-setup-"));
@@ -206,37 +228,29 @@ test("rejects a missing package manager before writing project files", async () 
 });
 
 describe("Prisma setup commands", () => {
-  test("preserves an init failure carried by diagnostics in a partial-success envelope", async () => {
+  test("reports the failure of an envelope that is not ok, with its code and why", async () => {
     const run = () =>
       Effect.succeed({
-        exitCode: 5,
+        exitCode: 2,
         stderr: "",
-        stdout: JSON.stringify({
-          kind: "result",
-          envelope: {
-            ok: true,
-            commandId: "orm.init",
-            result: { contractEmitted: false },
-            diagnostics: [
-              { severity: "warn", code: "CLI.WARNING", summary: "A warning" },
-              {
-                severity: "error",
-                code: "CLI.INIT_EMIT_FAILED",
-                summary: "Failed to emit contract",
-                why: "CONTRACT.VALIDATION_FAILED: storage.ref is missing",
-              },
-            ],
+        stdout: prismaFailure(
+          "orm.init",
+          {
+            code: "CLI.INIT_EMIT_FAILED",
+            summary: "Failed to emit contract",
+            why: "CONTRACT.VALIDATION_FAILED: storage.ref is missing",
           },
-        }),
+          { stream: true },
+        ),
       });
     const error = await applicationRuntime.runPromise(
-      runPrismaJsonCommandEffect({
+      runPrismaJsonResultEffect({
         packageManager: "bun",
         projectDir: process.cwd(),
         args: ["orm", "init"],
       }).pipe(Effect.provideService(CommandRunner, { run, runChecked: run }), Effect.flip),
     );
-    expect(error).toMatchObject({ code: "CLI.INIT_EMIT_FAILED", command: "orm.init", exitCode: 5 });
+    expect(error).toMatchObject({ code: "CLI.INIT_EMIT_FAILED", command: "orm.init", exitCode: 2 });
     expect(error.message).toContain("CONTRACT.VALIDATION_FAILED: storage.ref is missing");
   });
 
@@ -244,36 +258,34 @@ describe("Prisma setup commands", () => {
     { source: "stdout", stdout: "DATABASE_URL=postgres://user:secret@localhost/db", stderr: "" },
     { source: "stderr", stdout: "", stderr: "DATABASE_URL=postgres://user:secret@localhost/db" },
     {
-      source: "envelope fallback",
+      source: "output that is not an envelope",
       stdout: JSON.stringify({ ok: false }),
       stderr: "DATABASE_URL=postgres://user:secret@localhost/db",
     },
     {
       source: "structured error",
-      stdout: JSON.stringify({
-        ok: false,
-        error: {
-          summary: "Connection failed",
-          why: "DATABASE_URL=postgres://user:secret@localhost/db",
-        },
+      stdout: prismaFailure("init", {
+        code: "CLI.CONNECTION_FAILED",
+        summary: "Connection failed",
+        why: "DATABASE_URL=postgres://user:secret@localhost/db",
       }),
       stderr: "Authorization: Bearer private-token",
     },
   ])("redacts stored errors from $source", async ({ stdout, stderr }) => {
     const error = await applicationRuntime.runPromise(
-      runPrismaJsonCommandEffect({
+      runPrismaJsonResultEffect({
         packageManager: "npm",
         projectDir: process.cwd(),
         args: ["init", "--yes"],
       }).pipe(
         Effect.provideService(CommandRunner, {
-          run: () => Effect.succeed({ exitCode: 1, stdout, stderr }),
+          run: () => Effect.succeed({ exitCode: 2, stdout, stderr }),
           runChecked: () => Effect.die("Expected structured Prisma execution"),
         }),
         Effect.flip,
       ),
     );
-    expect(error).toMatchObject({ exitCode: 1, message: expect.stringContaining("<redacted>") });
+    expect(error).toMatchObject({ exitCode: 2, message: expect.stringContaining("<redacted>") });
     expect(JSON.stringify(error)).not.toContain("user:secret");
     expect(JSON.stringify(error)).not.toContain("private-token");
     if (stderr) expect(error).toMatchObject({ stderr: expect.stringContaining("<redacted>") });
@@ -330,7 +342,7 @@ describe("Prisma setup commands", () => {
               commands.push(spec);
               return Effect.succeed({
                 exitCode: 0,
-                stdout: '{"kind":"result","envelope":{"ok":true,"result":{}}}',
+                stdout: prismaSuccess("init", skillsInitResult),
                 stderr: "",
               });
             },
@@ -352,13 +364,16 @@ describe("Prisma setup commands", () => {
         { json: true, deploy: false, packageManager: "npm" },
         { projectDir },
       );
+      await writeInitContract(projectDir);
       const commands: CommandSpec[] = [];
       const runner = {
         run: (spec: CommandSpec) => {
           commands.push(spec);
           return Effect.succeed({
             exitCode: 0,
-            stdout: '{"kind":"result","envelope":{"ok":true,"result":{}}}',
+            stdout: spec.args.includes("orm")
+              ? prismaSuccess("orm.init", ormInitResult)
+              : prismaSuccess("init", skillsInitResult),
             stderr: "",
           });
         },
@@ -387,6 +402,43 @@ describe("Prisma setup commands", () => {
     });
   });
 
+  test("sets a new Postgres schema's capabilities to PostgreSQL 17, which Prisma Postgres runs", async () => {
+    await withTempProject(async (projectDir) => {
+      const context = await collectPrismaSetupContext(
+        {
+          json: true,
+          deploy: false,
+          packageManager: "npm",
+          provider: "postgres",
+          authoring: "psl",
+        },
+        { projectDir },
+      );
+      const runner = {
+        run: () =>
+          Effect.succeed({
+            exitCode: 0,
+            stdout: prismaSuccess("orm.init", ormInitResult),
+            stderr: "",
+          }),
+        runChecked: () => Effect.die("Expected structured Prisma execution"),
+      };
+      const init = runPrismaInit(context, projectDir).pipe(
+        Effect.provideService(CommandRunner, runner),
+      );
+
+      await writeInitContract(projectDir);
+      await applicationRuntime.runPromise(init);
+      expect(await readFile(path.join(projectDir, "src/prisma/contract.prisma"), "utf8")).toBe(
+        initContract.replace("+postgres18", "+postgres17"),
+      );
+
+      await writeInitContract(projectDir, "// use prisma-8\n");
+      const error = await applicationRuntime.runPromise(init.pipe(Effect.flip));
+      expect(String(error)).toContain("has no PostgreSQL version in its capabilities block");
+    });
+  });
+
   test.each([
     { run: runPrismaInit, command: "orm.init", code: "CLI.CONSENT_REQUIRED" },
     { run: initializeAgentSkills, command: "init", code: "CLI.CONFIG_SECTION_INVALID" },
@@ -402,14 +454,11 @@ describe("Prisma setup commands", () => {
             run: () =>
               Effect.succeed({
                 exitCode: 2,
-                stdout: JSON.stringify({
-                  kind: "result",
-                  envelope: {
-                    ok: false,
-                    commandId: command,
-                    error: { code, summary: "Setup rejected", why: "Explicit action is required" },
-                  },
-                }),
+                stdout: prismaFailure(
+                  command,
+                  { code, summary: "Setup rejected", why: "Explicit action is required" },
+                  { stream: true },
+                ),
                 stderr: "",
               }),
             runChecked: () => Effect.die("Expected structured Prisma execution"),
@@ -432,8 +481,30 @@ describe("createBaselineMigration", () => {
   const migrationDir = "migrations/app/20261203000000_init";
   const npmRefSetAdvice = (directory: string) =>
     `Run \`npm exec --offline --yes=false -- prisma migration ref set production ${directory}\` before deploying.`;
-  const envelope = (result: unknown, ok = true) =>
-    JSON.stringify({ kind: "result", envelope: { ok, result } });
+  const plan = (result: object) => ({
+    appliedStatements: [],
+    changedStorageEntities: [],
+    emittedExtensionMigrations: [],
+    noOp: false,
+    operations: [],
+    temporaryValues: [],
+    ...result,
+  });
+  const refSet = prismaSuccess("migration.ref.set", {
+    ref: { name: "production", hash: contractHash, invariants: [] },
+  });
+  const offContractPlan = (result: object) => {
+    expect(schemaErrors(resultSchemaFor("migration.plan"), plan(result))).toBeDefined();
+    return JSON.stringify({
+      formatVersion: 1,
+      ok: true,
+      commandId: "migration.plan",
+      exitCode: 0,
+      result: plan(result),
+      diagnostics: [],
+      nextActions: [],
+    });
+  };
 
   const runWith = async (
     respond: (args: readonly string[]) => { exitCode: number; stdout: string },
@@ -460,14 +531,12 @@ describe("createBaselineMigration", () => {
       return { commands, outcome };
     });
 
-  const planResponse = (result: unknown) => (args: readonly string[]) =>
-    args.includes("plan")
-      ? { exitCode: 0, stdout: envelope(result) }
-      : { exitCode: 0, stdout: envelope({}) };
+  const planResponse = (stdout: string) => (args: readonly string[]) =>
+    args.includes("plan") ? { exitCode: 0, stdout } : { exitCode: 0, stdout: refSet };
 
   test("points the production ref at the contract the baseline migration ends at", async () => {
     const { commands, outcome } = await runWith(
-      planResponse({ to: contractHash, dir: migrationDir }),
+      planResponse(prismaSuccess("migration.plan", plan({ to: contractHash, path: migrationDir }))),
     );
     expect(outcome._tag).toBe("Success");
     expect(commands).toHaveLength(2);
@@ -480,30 +549,50 @@ describe("createBaselineMigration", () => {
   });
 
   test("fails with the command to finish when the plan reports no contract", async () => {
-    const { commands, outcome } = await runWith(planResponse({ dir: migrationDir }));
+    const { commands, outcome } = await runWith(
+      planResponse(offContractPlan({ path: migrationDir })),
+    );
     expect(commands).toHaveLength(1);
     expect(outcome._tag).toBe("Failure");
     expect(JSON.stringify(outcome)).toContain(npmRefSetAdvice(migrationDir));
   });
 
-  test("fails with the command to finish when the plan reports a contract that is not a string", async () => {
-    const { commands, outcome } = await runWith(planResponse({ to: 42 }));
+  test("keeps the reported directory when the plan's result cannot be read", async () => {
+    const { commands, outcome } = await runWith(
+      planResponse(offContractPlan({ to: 42, path: migrationDir })),
+    );
     expect(commands).toHaveLength(1);
     expect(outcome._tag).toBe("Failure");
-    expect(JSON.stringify(outcome)).toContain(
-      npmRefSetAdvice("<the migration directory under migrations/app>"),
-    );
+    const failure = JSON.stringify(outcome);
+    expect(failure).toContain(`The baseline migration was written to ${migrationDir}`);
+    expect(failure).toContain(npmRefSetAdvice(migrationDir));
+  });
+
+  test("does not claim a migration was written when the plan reports no directory", async () => {
+    const { commands, outcome } = await runWith(planResponse(offContractPlan({ to: 42 })));
+    expect(commands).toHaveLength(1);
+    expect(outcome._tag).toBe("Failure");
+    const failure = JSON.stringify(outcome);
+    expect(failure).not.toContain("was written");
+    expect(failure).toContain(npmRefSetAdvice("<the migration directory under migrations/app>"));
   });
 
   test("fails with the command to finish when setting the ref fails", async () => {
     const { outcome } = await runWith((args) =>
       args.includes("plan")
-        ? { exitCode: 0, stdout: envelope({ to: contractHash, baselineDir: migrationDir }) }
+        ? {
+            exitCode: 0,
+            stdout: prismaSuccess(
+              "migration.plan",
+              plan({ to: contractHash, baselinePath: migrationDir }),
+              { stream: true },
+            ),
+          }
         : {
-            exitCode: 1,
-            stdout: JSON.stringify({
-              ok: false,
-              error: { code: "MIGRATION.UNKNOWN_CONTRACT", summary: "Unknown contract" },
+            exitCode: 2,
+            stdout: prismaFailure("migration.ref.set", {
+              code: "MIGRATION.UNKNOWN_CONTRACT",
+              summary: "Unknown contract",
             }),
           },
     );
