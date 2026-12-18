@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import path from "node:path";
 
+import { dependencyVersionMap, effectPackages } from "../constants/dependencies";
 import { applicationRuntime } from "../runtime";
 import {
   agentSkillTargets,
@@ -35,6 +36,7 @@ type CreateTemplateContext = {
   skillAgents: readonly AgentSkillTarget[];
   region: ProjectRegion;
   tsdownEntry: string | null;
+  effectPins: readonly { name: string; version: string }[];
 };
 
 export type ScaffoldCreateTemplateOptions = {
@@ -72,6 +74,7 @@ function createTemplateContext(options: ScaffoldCreateTemplateOptions): CreateTe
     skillAgents: options.skillAgents ?? agentSkillTargets,
     region: options.region ?? DEFAULT_PROJECT_REGION,
     tsdownEntry: tsdownEntries[options.template] ?? null,
+    effectPins: effectPackages.map((name) => ({ name, version: dependencyVersionMap.effect })),
   };
 }
 
