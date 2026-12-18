@@ -16,8 +16,8 @@ import { getWorkspaceLabel } from "./workspace";
 
 const WhoamiResultSchema = Schema.Struct({
   authenticated: Schema.Boolean,
-  workspace: Schema.NullOr(PrismaWorkspaceSchema),
-  source: Schema.NullOr(Schema.Literals(["stored", "environment"])),
+  workspace: Schema.optionalKey(Schema.NullOr(PrismaWorkspaceSchema)),
+  source: Schema.optionalKey(Schema.NullOr(Schema.Literals(["stored", "environment"]))),
 });
 export type WhoamiResult = typeof WhoamiResultSchema.Type;
 

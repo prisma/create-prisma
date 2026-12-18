@@ -15,6 +15,8 @@ import {
   PrismaCliCommandError,
 } from "../src/tasks/deploy-with-composer";
 import { selectDeploymentWorkspace } from "../src/tasks/composer/auth";
+import { ComposerDeployCommandResultSchema } from "../src/tasks/composer/deployment-result";
+import { decodePrismaCommandResult } from "../src/tasks/prisma-cli";
 import { ensureProjectNameAvailable } from "../src/tasks/composer/projects";
 import { getErrorMessage, redactSecrets } from "../src/utils/errors";
 
@@ -116,6 +118,57 @@ describe("selectDeploymentWorkspace with an environment credential", () => {
     }
   });
 
+  test("reads the workspace list and keeps the only workspace without prompting", async () => {
+    const originalTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+    Object.defineProperty(process.stdin, "isTTY", { configurable: true, value: true });
+    const calls: string[][] = [];
+    try {
+      const exit = await applicationRuntime.runPromiseExit(
+        selectDeploymentWorkspace({
+          packageManager: "npm",
+          projectDir: process.cwd(),
+          shouldPrompt: true,
+          authState: { authenticated: true, workspace: activeWorkspace, source: "stored" },
+          output: new PassThrough(),
+        }).pipe(
+          Effect.provideService(CommandRunner, {
+            run: (spec) =>
+              Effect.sync(() => {
+                calls.push([...spec.args]);
+                return {
+                  exitCode: 0,
+                  stdout: JSON.stringify({
+                    formatVersion: 1,
+                    ok: true,
+                    commandId: "auth.workspace.list",
+                    exitCode: 0,
+                    result: {
+                      context: {},
+                      environmentCredentialInForce: false,
+                      currentWorkspace: activeWorkspace,
+                      items: [{ workspace: activeWorkspace, current: true }],
+                      count: 1,
+                    },
+                    diagnostics: [],
+                    nextActions: [],
+                  }),
+                  stderr: "",
+                };
+              }),
+            runChecked: () => Effect.die("Not used"),
+          }),
+        ),
+      );
+      expect(Exit.isSuccess(exit) ? exit.value : Cause.squash(exit.cause)).toEqual(activeWorkspace);
+      expect(calls.map((args) => args.join(" "))).toEqual([
+        expect.stringContaining("auth workspace list --json"),
+      ]);
+    } finally {
+      if (originalTTY) Object.defineProperty(process.stdin, "isTTY", originalTTY);
+      else delete (process.stdin as { isTTY?: boolean }).isTTY;
+    }
+  });
+
   test("refuses a different workspace", async () => {
     const exit = await select("wksp_other");
     expect(Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined).toMatchObject({
@@ -191,6 +244,14 @@ describe("ensureProjectNameAvailable", () => {
       }
       throw new Error(`Unexpected command: ${args.join(" ")}`);
     };
+
+  test("treats a project show result without a project as no project", async () => {
+    const { calls, error } = await check((args) =>
+      args[1] === "show" ? success({ workspace }) : success({ items: [] }),
+    );
+    expect(error).toBeUndefined();
+    expect(calls).toEqual(["project show @my-app", "project list"]);
+  });
 
   test("allows a new project when no project has the app name", async () => {
     const { calls, error } = await check((args) =>
@@ -347,6 +408,48 @@ describe("parseComposerDeployResult", () => {
       appName: "my-app",
       appUrl: "https://abc123.ewr.prisma.build",
       serviceId: "cps_abc123",
+    });
+  });
+
+  test("decodes the result prisma deploy prints", async () => {
+    const envelope = parsePrismaCliEnvelope(
+      [
+        '{"kind":"start","formatVersion":1,"commandId":"deploy","timestamp":"2026-12-18T00:00:00Z"}',
+        JSON.stringify({
+          kind: "result",
+          commandId: "deploy",
+          timestamp: "2026-12-18T00:00:05Z",
+          envelope: {
+            formatVersion: 1,
+            ok: true,
+            commandId: "deploy",
+            exitCode: 0,
+            result: {
+              app: { name: "my-app" },
+              environment: "production",
+              durationMs: 5000,
+              nodes: [
+                {
+                  address: "app",
+                  entities: [
+                    { kind: "compute-service", id: "cps_1", url: "https://a.prisma.build/" },
+                  ],
+                },
+              ],
+            },
+            diagnostics: [],
+            nextActions: [],
+          },
+        }),
+      ].join("\n"),
+    );
+    const result = await Effect.runPromise(
+      decodePrismaCommandResult(ComposerDeployCommandResultSchema, envelope.result),
+    );
+    expect(parseComposerDeployResult(result)).toEqual({
+      appName: "my-app",
+      appUrl: "https://a.prisma.build",
+      serviceId: "cps_1",
     });
   });
 

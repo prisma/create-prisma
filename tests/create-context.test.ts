@@ -23,11 +23,13 @@ const select = mock(async (options: { message?: string; options?: { value: strin
   throw new Error(`Unexpected prompt: ${options.message}`);
 });
 const warn = mock(() => {});
+const note = mock(() => {});
 
 mock.module("@clack/prompts", () => ({
   ...clack,
   text,
   select,
+  note,
   log: { ...clack.log, warn },
 }));
 
@@ -46,6 +48,7 @@ beforeEach(async () => {
   text.mockClear();
   select.mockClear();
   warn.mockClear();
+  note.mockClear();
 });
 
 afterEach(async () => {
@@ -202,7 +205,24 @@ describe("non-empty target directory", () => {
             ]);
             return Effect.succeed({
               exitCode: 0,
-              stdout: JSON.stringify({ ok: true, result: { nextSteps: [], warnings: [] } }),
+              stdout: JSON.stringify({
+                formatVersion: 1,
+                ok: true,
+                commandId: "orm.init",
+                exitCode: 0,
+                result: { schemaPath: "src/prisma/contract.prisma" },
+                diagnostics: [
+                  { code: "CLI.INIT_WARNING", severity: "warn", summary: "Set a package type." },
+                ],
+                nextActions: [
+                  { kind: "edit-file", label: "Edit your schema, then emit again" },
+                  {
+                    kind: "run-command",
+                    label: "Set up the Prisma agent skills",
+                    command: "prisma init",
+                  },
+                ],
+              }),
               stderr: "",
             });
           },
@@ -213,7 +233,13 @@ describe("non-empty target directory", () => {
       ok: true,
       operation: "orm_init",
       project: { name: "shop", path: path.join(rootDir, "shop") },
+      initialization: { schemaPath: "src/prisma/contract.prisma" },
     });
+    expect(warn.mock.calls.map((call) => call[0])).toContain("Set a package type.");
+    expect(note.mock.calls[0]?.slice(0, 2)).toEqual([
+      "Edit your schema, then emit again\nSet up the Prisma agent skills: prisma init",
+      "Next steps",
+    ]);
     expect(commands).toHaveLength(1);
     expect(result.project).not.toHaveProperty("template");
     expect(await readFile(path.join(rootDir, "shop", "package.json"), "utf8")).toBe(manifest);

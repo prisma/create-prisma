@@ -23,6 +23,7 @@ import {
   isPrismaCliCancellation,
   PrismaCliCommandError,
   runPrismaJsonCommandEffect,
+  runPrismaJsonEnvelopeEffect,
 } from "../prisma-cli";
 import type { PrismaSetupContext } from "./types";
 import type { ExistingAppContext } from "../../commands/create-context";
@@ -39,7 +40,7 @@ export const runExistingPrismaInit = Effect.fn("PrismaSetup.initExisting")(funct
 ) {
   // Run the same pinned CLI the starters use, so `bun run check:pins` and the
   // release bump decide which Prisma version adds the ORM to an existing app.
-  return yield* runPrismaJsonCommandEffect({
+  return yield* runPrismaJsonEnvelopeEffect({
     packageManager: context.packageManager,
     projectDir: context.targetDirectory,
     cliPackage: PRISMA_PLATFORM_CLI_PACKAGE,

@@ -17,7 +17,7 @@ export const CREATE_PRISMA_RESULT_SCHEMA_VERSION = 1 as const;
 
 export const PrismaWorkspaceSchema = Schema.Struct({
   id: Schema.String,
-  name: Schema.NullOr(Schema.String),
+  name: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type PrismaWorkspace = typeof PrismaWorkspaceSchema.Type;
 

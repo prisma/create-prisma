@@ -32,7 +32,7 @@ A deploy migrates the production database to the `production` ref, `migrations/a
 The home page returns `Hello World!` without querying the database. Visiting `/users` queries the shared Prisma package and inserts starter users idempotently from `packages/database/src/seed.ts`.
 
 {{#if (eq provider "mongo")}}
-MongoDB is not provisioned by Composer. `module.ts` declares `MONGODB_URL` as a Prisma Cloud secret, and the app reads it when it starts. Set it in your shell before running Composer locally. Before deploying, set it on Prisma Cloud with `prisma project env add`; a deploy without it stops and prints the command to run.
+MongoDB is not provisioned by Composer. `module.ts` declares `MONGODB_URL` as a Prisma Cloud secret, and the app reads it when it starts. Set it in your shell before running Composer locally. Before deploying, set it on Prisma Cloud with `prisma project variable add MONGODB_URL --group production`; a deploy without it stops and prints the command to run.
 {{/if}}
 
 ## Prisma
@@ -96,7 +96,7 @@ A deploy migrates the production database to the `production` ref, `migrations/a
 The starter users are inserted idempotently from `src/prisma/seed.ts` on the first database query through the Composer service binding.
 
 {{#if (eq provider "mongo")}}
-MongoDB is not provisioned by Composer. `module.ts` declares `MONGODB_URL` as a Prisma Cloud secret, and the app reads it when it starts. Set it in your shell before running Composer locally. Before deploying, set it on Prisma Cloud with `prisma project env add`; a deploy without it stops and prints the command to run.
+MongoDB is not provisioned by Composer. `module.ts` declares `MONGODB_URL` as a Prisma Cloud secret, and the app reads it when it starts. Set it in your shell before running Composer locally. Before deploying, set it on Prisma Cloud with `prisma project variable add MONGODB_URL --group production`; a deploy without it stops and prints the command to run.
 {{/if}}
 
 ## Prisma

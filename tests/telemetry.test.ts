@@ -383,7 +383,12 @@ describe("create telemetry", () => {
         outcome: "failed",
         environment: "production",
         nodes: [],
-        failure: { code: "DEPLOY.ENGINE_FAILED", message: "failed in /Users/jane/my-app" },
+        failure: {
+          code: "DEPLOY.ENGINE_FAILED",
+          severity: "error",
+          summary: "failed in /Users/jane/my-app",
+          nextActions: [],
+        },
       }),
     );
     const properties = await trackFailure(error, "composer_deploy");

@@ -8,12 +8,14 @@ import { getWorkspaceLabel } from "./workspace";
 
 const ProjectShowResultSchema = Schema.Struct({
   workspace: PrismaWorkspaceSchema,
-  project: Schema.NullOr(
-    Schema.Struct({
-      id: Schema.String,
-      name: Schema.String,
-      defaultRegion: Schema.optionalKey(Schema.String),
-    }),
+  project: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({
+        id: Schema.String,
+        name: Schema.String,
+        defaultRegion: Schema.optionalKey(Schema.String),
+      }),
+    ),
   ),
 });
 

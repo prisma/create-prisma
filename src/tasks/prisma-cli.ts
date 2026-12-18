@@ -14,6 +14,11 @@ const PrismaCliDiagnosticSchema = Schema.Struct({
   severity: Schema.optionalKey(Schema.Literals(["error", "warn", "info"])),
 });
 
+const PrismaCliNextActionSchema = Schema.Struct({
+  label: Schema.String,
+  command: Schema.optionalKey(Schema.String),
+});
+
 const PrismaCliEnvelopeSchema = Schema.Struct({
   ok: Schema.Boolean,
   command: Schema.optionalKey(Schema.String),
@@ -21,8 +26,9 @@ const PrismaCliEnvelopeSchema = Schema.Struct({
   result: Schema.optionalKey(Schema.Unknown),
   error: Schema.optionalKey(PrismaCliDiagnosticSchema),
   diagnostics: Schema.optionalKey(Schema.Array(PrismaCliDiagnosticSchema)),
+  nextActions: Schema.optionalKey(Schema.Array(PrismaCliNextActionSchema)),
 });
-type PrismaCliEnvelope = typeof PrismaCliEnvelopeSchema.Type;
+export type PrismaCliEnvelope = typeof PrismaCliEnvelopeSchema.Type;
 const decodePrismaCliEnvelope = Schema.decodeUnknownExit(PrismaCliEnvelopeSchema);
 
 export function parsePrismaCliEnvelope(output: string): PrismaCliEnvelope {
@@ -45,7 +51,7 @@ export function parsePrismaCliEnvelope(output: string): PrismaCliEnvelope {
   throw new Error("Prisma CLI returned output that is not a valid result envelope.");
 }
 
-export const runPrismaJsonCommandEffect = Effect.fn("PrismaCli.runJson")(function* (options: {
+export type PrismaJsonCommandOptions = {
   packageManager: PackageManager;
   projectDir: string;
   args: string[];
@@ -53,7 +59,11 @@ export const runPrismaJsonCommandEffect = Effect.fn("PrismaCli.runJson")(functio
   onStderrLine?: (line: string) => void;
   interactive?: boolean;
   cliPackage?: string;
-}) {
+};
+
+export const runPrismaJsonEnvelopeEffect = Effect.fn("PrismaCli.runJsonEnvelope")(function* (
+  options: PrismaJsonCommandOptions,
+) {
   const runner = yield* CommandRunner;
   const args = [...options.args, "--json", ...(options.interactive ? [] : ["--no-interactive"])];
   const invocation = options.cliPackage
@@ -100,8 +110,11 @@ export const runPrismaJsonCommandEffect = Effect.fn("PrismaCli.runJson")(functio
       childProcessFailure: result.childProcessFailure,
     });
   }
-  return envelope.result;
+  return envelope;
 });
+
+export const runPrismaJsonCommandEffect = (options: PrismaJsonCommandOptions) =>
+  runPrismaJsonEnvelopeEffect(options).pipe(Effect.map((envelope) => envelope.result));
 
 export function isPrismaCliCancellation(error: unknown): boolean {
   if (!(error instanceof PrismaCliCommandError || error instanceof CommandExecutionError))
