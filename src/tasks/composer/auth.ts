@@ -24,8 +24,7 @@ export type WhoamiResult = typeof WhoamiResultSchema.Type;
 const WorkspaceListResultSchema = Schema.Struct({
   items: Schema.Array(
     Schema.Struct({
-      workspaceId: Schema.String,
-      workspaceName: Schema.NullOr(Schema.String),
+      workspace: Schema.Struct({ id: Schema.String, name: Schema.optionalKey(Schema.String) }),
       current: Schema.Boolean,
     }),
   ),
@@ -162,10 +161,10 @@ export const selectDeploymentWorkspace = Effect.fn("Deployment.selectWorkspace")
       select({
         message: "Select Prisma workspace for deployment",
         initialValue: activeWorkspace.id,
-        options: available.items.map((workspace) => ({
-          value: workspace.workspaceId,
-          label: workspace.workspaceName ?? workspace.workspaceId,
-          hint: workspace.current ? `${workspace.workspaceId}, current` : workspace.workspaceId,
+        options: available.items.map(({ workspace, current }) => ({
+          value: workspace.id,
+          label: workspace.name ?? workspace.id,
+          hint: current ? `${workspace.id}, current` : workspace.id,
         })),
         output: options.output,
       }),

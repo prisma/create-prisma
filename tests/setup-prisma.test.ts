@@ -467,7 +467,7 @@ describe("createBaselineMigration", () => {
 
   test("points the production ref at the contract the baseline migration ends at", async () => {
     const { commands, outcome } = await runWith(
-      planResponse({ to: contractHash, dir: migrationDir }),
+      planResponse({ to: contractHash, path: migrationDir }),
     );
     expect(outcome._tag).toBe("Success");
     expect(commands).toHaveLength(2);
@@ -480,7 +480,7 @@ describe("createBaselineMigration", () => {
   });
 
   test("fails with the command to finish when the plan reports no contract", async () => {
-    const { commands, outcome } = await runWith(planResponse({ dir: migrationDir }));
+    const { commands, outcome } = await runWith(planResponse({ path: migrationDir }));
     expect(commands).toHaveLength(1);
     expect(outcome._tag).toBe("Failure");
     expect(JSON.stringify(outcome)).toContain(npmRefSetAdvice(migrationDir));
@@ -498,7 +498,7 @@ describe("createBaselineMigration", () => {
   test("fails with the command to finish when setting the ref fails", async () => {
     const { outcome } = await runWith((args) =>
       args.includes("plan")
-        ? { exitCode: 0, stdout: envelope({ to: contractHash, baselineDir: migrationDir }) }
+        ? { exitCode: 0, stdout: envelope({ to: contractHash, baselinePath: migrationDir }) }
         : {
             exitCode: 1,
             stdout: JSON.stringify({

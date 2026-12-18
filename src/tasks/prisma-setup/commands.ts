@@ -119,8 +119,8 @@ export const initializeAgentSkills = Effect.fn("PrismaSetup.initializeSkills")(f
 
 const MigrationPlanResultSchema = Schema.Struct({
   to: Schema.optionalKey(Schema.Unknown),
-  dir: Schema.optionalKey(Schema.Unknown),
-  baselineDir: Schema.optionalKey(Schema.Unknown),
+  path: Schema.optionalKey(Schema.Unknown),
+  baselinePath: Schema.optionalKey(Schema.Unknown),
 });
 type MigrationPlanResult = typeof MigrationPlanResultSchema.Type;
 
@@ -153,7 +153,7 @@ const setProductionMigrationRef = Effect.fn("PrismaSetup.setProductionRef")(func
   plan: MigrationPlanResult,
 ) {
   const migrationDir =
-    [plan.dir, plan.baselineDir].find((value) => typeof value === "string") ??
+    [plan.path, plan.baselinePath].find((value) => typeof value === "string") ??
     "<the migration directory under migrations/app>";
   if (typeof plan.to !== "string") {
     return yield* withProductionRefAdvice(

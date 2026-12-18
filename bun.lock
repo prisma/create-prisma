@@ -13,7 +13,7 @@
       },
       "devDependencies": {
         "@prisma/dev": "0.25.2",
-        "@prisma/management-api-sdk": "1.110.0",
+        "@prisma/management-api-sdk": "1.119.0",
         "@types/bun": "^1.4.2",
         "@types/node": "^26.6.4",
         "changelogithub": "^15.0.5",
@@ -124,7 +124,7 @@
 
     "@prisma/get-platform": ["@prisma/get-platform@7.2.0", "", { "dependencies": { "@prisma/debug": "7.2.0" } }, "sha512-k1V0l0Td1732EHpAfi2eySTezyllok9dXb6UQanajkJQzPUGi3vO2z7jdkz67SypFTdmbnyGYxvEvYZdZsMAVA=="],
 
-    "@prisma/management-api-sdk": ["@prisma/management-api-sdk@1.110.0", "", { "dependencies": { "openapi-fetch": "0.14.0" } }, "sha512-Ub3bPtdJ/HztGpOY1debO0H6p7XneRY3Y8eCQcjaTy4T8mUcXxt8drvzhenK4hL9RfacudpszRHehTYolQ5xsA=="],
+    "@prisma/management-api-sdk": ["@prisma/management-api-sdk@1.119.0", "", { "dependencies": { "openapi-fetch": "0.14.0" } }, "sha512-7UcysMXBSkmvax5jN5AD0OgNzVXVuA/c/T8lsmPlbNd/LvNiVWpVH8dTG4ZQl2NXMGAX2StgqxL0PqyH1rSPbA=="],
 
     "@prisma/query-plan-executor": ["@prisma/query-plan-executor@7.2.0", "", {}, "sha512-EOZmNzcV8uJ0mae3DhTsiHgoNCuu1J9mULQpGCh62zN3PxPTd+qI9tJvk5jOst8WHKQNwJWR3b39t0XvfBB0WQ=="],
 

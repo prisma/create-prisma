@@ -4,45 +4,45 @@ import { ormPlatformPackages } from "./db-packages";
 export const dependencyVersionMap = {
   "@astrojs/node": "^11.1.9",
   "@elysia/node": "^1.4.6",
-  "@prisma/composer": "0.42.0",
-  "@prisma/composer-prisma-cloud": "0.42.0",
+  "@prisma/composer": "0.45.0",
+  "@prisma/composer-prisma-cloud": "0.45.0",
   // Yarn apps list it as a dev dependency, because Yarn does not install peer
   // dependencies. Must match the version the prisma CLI depends on;
   // `bun run check:pins` verifies that.
-  "@prisma/cli-engine": "0.10.4",
+  "@prisma/cli-engine": "0.12.2",
   "@prisma/dev": "0.27.0",
   // Yarn apps list it as a dev dependency, as the CLI engine's peer. Must match the
   // version the prisma CLI depends on, so the CLI and the engine share one copy;
   // `bun run check:pins` verifies that. Bump create-prisma's own devDependency with it: the
   // --region list is type-checked against that SDK.
-  "@prisma/management-api-sdk": "1.110.0",
-  "@prisma/orm-family-mongo": "8.0.0-rc.28",
-  "@prisma/orm-family-sql": "8.0.0-rc.28",
-  "@prisma/orm-framework": "8.0.0-rc.28",
-  "@prisma/orm-mongo": "8.0.0-rc.28",
+  "@prisma/management-api-sdk": "1.119.0",
+  "@prisma/orm-family-mongo": "8.0.0-rc.29",
+  "@prisma/orm-family-sql": "8.0.0-rc.29",
+  "@prisma/orm-framework": "8.0.0-rc.29",
+  "@prisma/orm-mongo": "8.0.0-rc.29",
   // Must match both @prisma/composer-prisma-cloud's exact peerDependency (or npm
   // install fails with ERESOLVE) and the @prisma/orm-toolchain the prisma CLI
   // bundles (or `prisma contract emit` rejects the ORM packages).
   // `bun run check:pins` verifies both.
-  "@prisma/orm-postgres": "8.0.0-rc.28",
-  "@prisma/orm-target-mongo": "8.0.0-rc.28",
-  "@prisma/orm-target-postgres": "8.0.0-rc.28",
-  "@prisma/orm-toolchain": "8.0.0-rc.28",
+  "@prisma/orm-postgres": "8.0.0-rc.29",
+  "@prisma/orm-target-mongo": "8.0.0-rc.29",
+  "@prisma/orm-target-postgres": "8.0.0-rc.29",
+  "@prisma/orm-toolchain": "8.0.0-rc.29",
   "@sveltejs/adapter-node": "^6.0.0",
   "@types/node": "^26.6.5",
   "@types/pg": "^8.20.0",
   "@vitejs/devtools": "0.7.6",
-  alchemy: "2.0.0-beta.87",
+  alchemy: "2.0.0-beta.88",
   arktype: "^2.2.9",
   dotenv: "^18.0.10",
-  effect: "4.1.4",
+  effect: "4.2.0",
   mongodb: "^7.7.0",
   "mongodb-memory-server": "^12.0.0",
   nitro: "^3.0.261103-rc",
   pg: "^8.22.0",
   // Must match the @prisma/composer-cli version this prisma release depends on.
   // `bun run check:pins` verifies that against the Composer pins above.
-  prisma: "8.0.0-rc.42",
+  prisma: "8.0.0-rc.45",
   // Node 22 and 24, and Node 26 builds without Temporal, need it for Temporal-backed date fields.
   "temporal-polyfill": "^1.0.8",
   tsdown: "^0.23.1",

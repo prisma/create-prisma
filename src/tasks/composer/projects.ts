@@ -18,11 +18,11 @@ const ProjectShowResultSchema = Schema.Struct({
 });
 
 const BranchListResultSchema = Schema.Struct({
-  branches: Schema.Array(Schema.Struct({ name: Schema.String })),
+  items: Schema.Array(Schema.Struct({ name: Schema.String })),
 });
 
 const ServiceListResultSchema = Schema.Struct({
-  services: Schema.Array(Schema.Struct({ id: Schema.String })),
+  items: Schema.Array(Schema.Struct({ id: Schema.String })),
 });
 
 const ProjectListResultSchema = Schema.Struct({
@@ -77,14 +77,14 @@ export const ensureProjectNameAvailable = Effect.fn("Deployment.ensureProjectNam
     );
 
     if (appProject) {
-      const { branches } = yield* runJson(BranchListResultSchema, [
+      const { items: branches } = yield* runJson(BranchListResultSchema, [
         "branch",
         "list",
         "--project",
         appProject.id,
       ]);
       for (const branch of branches) {
-        const { services } = yield* runJson(ServiceListResultSchema, [
+        const { items: services } = yield* runJson(ServiceListResultSchema, [
           "service",
           "list",
           "--project",

@@ -181,12 +181,12 @@ describe("ensureProjectNameAvailable", () => {
         return success({ workspace, project });
       }
       if (args[0] === "branch") {
-        return success({ branches: Object.keys(servicesByBranch).map((name) => ({ name })) });
+        return success({ items: Object.keys(servicesByBranch).map((name) => ({ name })) });
       }
       if (args[0] === "service") {
         const branch = args[args.indexOf("--branch") + 1] ?? "";
         return success({
-          services: (servicesByBranch[branch] ?? []).map((id) => ({ id, name: id })),
+          items: (servicesByBranch[branch] ?? []).map((id) => ({ id, name: id })),
         });
       }
       throw new Error(`Unexpected command: ${args.join(" ")}`);
@@ -265,15 +265,24 @@ describe("getConsoleProjectUrl", () => {
 });
 
 describe("parsePrismaCliEnvelope", () => {
-  test("reads the terminal result after progress frames", () => {
+  test("reads the bare envelope a result command prints", () => {
+    expect(
+      parsePrismaCliEnvelope(
+        '{"formatVersion":1,"ok":true,"commandId":"project.show","exitCode":0,"result":{},"diagnostics":[],"nextActions":[]}',
+      ),
+    ).toMatchObject({ ok: true, commandId: "project.show", result: {} });
+  });
+
+  test("reads the terminal result event of a stream", () => {
     expect(
       parsePrismaCliEnvelope(
         [
-          '{"kind":"progress","message":"Deploying"}',
-          '{"kind":"result","envelope":{"ok":true,"result":{"summary":null}}}',
+          '{"kind":"start","formatVersion":1,"commandId":"deploy"}',
+          '{"kind":"progress","completed":1}',
+          '{"kind":"result","envelope":{"ok":true,"result":{}}}',
         ].join("\n"),
       ),
-    ).toEqual({ ok: true, result: { summary: null } });
+    ).toEqual({ ok: true, result: {} });
   });
 
   test("preserves stable command and error codes from a failure envelope", () => {
@@ -318,24 +327,21 @@ describe("PrismaCliCommandError", () => {
 });
 
 describe("parseComposerDeployResult", () => {
-  test("reads the official Composer deployment summary", () => {
+  test("reads the app and its compute service from the deploy result", () => {
     expect(
       parseComposerDeployResult({
-        summary: {
-          app: "my-app",
-          nodes: [
-            {
-              address: "app",
-              entities: [
-                {
-                  kind: "compute-service",
-                  id: "cps_abc123",
-                  url: "https://abc123.ewr.prisma.build/",
-                },
-              ],
-            },
-          ],
-        },
+        app: { name: "my-app" },
+        nodes: [
+          {
+            entities: [
+              {
+                kind: "compute-service",
+                id: "cps_abc123",
+                url: "https://abc123.ewr.prisma.build/",
+              },
+            ],
+          },
+        ],
       }),
     ).toEqual({
       appName: "my-app",
@@ -347,16 +353,10 @@ describe("parseComposerDeployResult", () => {
   test("keeps the app name when no compute URL was reported", () => {
     expect(
       parseComposerDeployResult({
-        summary: {
-          app: "worker",
-          nodes: [{ address: "database", entities: [] }],
-        },
+        app: { name: "worker" },
+        nodes: [{ entities: [] }],
       }),
     ).toEqual({ appName: "worker" });
-  });
-
-  test("returns undefined when Composer has no deployment summary", () => {
-    expect(parseComposerDeployResult({ summary: null })).toBeUndefined();
   });
 });
 

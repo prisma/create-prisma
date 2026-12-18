@@ -404,10 +404,10 @@ const npmPeersToday: Record<string, Record<string, string>> = {
     "@prisma/orm-family-sql": ormVersion,
   },
   "@prisma/orm-toolchain": {
-    "@prisma/cli-engine": "0.10.4",
+    "@prisma/cli-engine": dependencyVersionMap["@prisma/cli-engine"],
     "@prisma/orm-framework": ormVersion,
   },
-  alchemy: { effect: "^4.1.4" },
+  alchemy: { effect: "~4.2.0" },
 };
 
 async function runCheckPins(
