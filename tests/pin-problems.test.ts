@@ -66,6 +66,12 @@ describe("findPinProblem", () => {
     expect(findPinProblem(pins, registry({}))).toBeUndefined();
   });
 
+  test("accepts prisma pinned to a development build", () => {
+    expect(
+      findPinProblem({ ...pins, prisma: "8.0.0-rc.45-dev.267" }, registry({})),
+    ).toBeUndefined();
+  });
+
   test("rejects an ORM platform package pinned apart from the ORM", () => {
     expect(
       findPinProblem({ ...pins, "@prisma/orm-target-postgres": "8.0.0-rc.24" }, registry({})),
@@ -132,6 +138,93 @@ describe("findPinProblem", () => {
   });
 });
 
+describe("findPinProblem at a release whose MongoDB packages are below GA", () => {
+  const releasePins: Pins = {
+    ...pins,
+    prisma: "8.0.1",
+    "@prisma/orm-postgres": "8.0.1",
+    "@prisma/orm-framework": "8.0.1",
+    "@prisma/orm-toolchain": "8.0.1",
+    "@prisma/orm-family-sql": "8.0.1",
+    "@prisma/orm-target-postgres": "8.0.1",
+    "@prisma/orm-mongo": "8.0.1-ea.0",
+    "@prisma/orm-family-mongo": "8.0.1-ea.0",
+    "@prisma/orm-target-mongo": "8.0.1-ea.0",
+  };
+  const releaseRegistry = registry({
+    cli: { "@prisma/orm-toolchain": "8.0.1" },
+    cloudPeers: { "@prisma/orm-postgres": "8.0.1" },
+  });
+  const withMongo = (version: string): Pins => ({
+    ...releasePins,
+    "@prisma/orm-mongo": version,
+    "@prisma/orm-family-mongo": version,
+    "@prisma/orm-target-mongo": version,
+  });
+
+  test.each(["8.0.1-ea.0", "8.0.1-ea.1", "8.0.1-preview.0", "8.0.1-rc.0", "8.0.1"])(
+    "accepts MongoDB packages at %s beside 8.0.1",
+    (version) => {
+      expect(findPinProblem(withMongo(version), releaseRegistry)).toBeUndefined();
+    },
+  );
+
+  test.each([
+    "8.0.0-rc.30",
+    "8.0.0-ea.0",
+    "8.0.2-ea.0",
+    "8.0.10-ea.0",
+    "8.1.0-ea.0",
+    "8.1.0",
+    "8.0.1-dev.144",
+    "~8.0.1-ea.0",
+  ])("rejects MongoDB packages at %s beside 8.0.1", (version) => {
+    expect(findPinProblem(withMongo(version), releaseRegistry)).toBe(
+      `@prisma/orm-mongo is pinned to ${version} but @prisma/orm-postgres to 8.0.1. ` +
+        "Pin it to 8.0.1, or to 8.0.1 at a level below GA, such as 8.0.1-ea.0.",
+    );
+  });
+
+  test("rejects a level below GA beside a release candidate", () => {
+    expect(
+      findPinProblem({ ...releasePins, "@prisma/orm-postgres": "8.0.0-rc.30" }, releaseRegistry),
+    ).toBe(
+      "@prisma/orm-mongo is pinned to 8.0.1-ea.0 but @prisma/orm-postgres to 8.0.0-rc.30. " +
+        "Pin it to 8.0.0-rc.30.",
+    );
+  });
+
+  test("rejects a MongoDB platform package pinned apart from @prisma/orm-mongo", () => {
+    expect(
+      findPinProblem({ ...releasePins, "@prisma/orm-target-mongo": "8.0.1" }, releaseRegistry),
+    ).toBe("@prisma/orm-target-mongo is pinned to 8.0.1 but @prisma/orm-mongo to 8.0.1-ea.0.");
+  });
+
+  test("rejects a platform package PostgreSQL apps list at the MongoDB packages' version", () => {
+    expect(
+      findPinProblem({ ...releasePins, "@prisma/orm-framework": "8.0.1-ea.0" }, releaseRegistry),
+    ).toBe("@prisma/orm-framework is pinned to 8.0.1-ea.0 but @prisma/orm-postgres to 8.0.1.");
+  });
+
+  test("accepts Composer peering a range that holds the ORM pin", () => {
+    expect(
+      findPinProblem(
+        releasePins,
+        registry({
+          cli: { "@prisma/orm-toolchain": "8.0.1" },
+          cloudPeers: { "@prisma/orm-postgres": "^8.0.1" },
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
+  test("rejects an ORM range", () => {
+    expect(
+      findPinProblem({ ...releasePins, "@prisma/orm-postgres": "^8.0.1" }, releaseRegistry),
+    ).toBe('@prisma/orm-postgres is pinned to "^8.0.1", which is not an exact version.');
+  });
+});
+
 describe("findPrismaDevDependencyProblem", () => {
   test("accepts a devDependency equal to the prisma pin", () => {
     expect(findPrismaDevDependencyProblem("8.0.0-rc.43", "8.0.0-rc.43")).toBeUndefined();
@@ -170,6 +263,43 @@ describe("findYarnPeerProblem", () => {
     expect(
       findYarnPeerProblem(yarnPeers, versions, newest, peerRegistry(currentPeers)),
     ).toBeUndefined();
+  });
+
+  test.each([
+    ["8.0.1-ea.0", undefined],
+    ["8.0.1", undefined],
+    [
+      "8.1.0-ea.0",
+      "@prisma/orm-mongo requires @prisma/orm-target-mongo@~8.0.1-ea.0, but scaffolds pin @prisma/orm-target-mongo to 8.1.0-ea.0.\nPin @prisma/orm-target-mongo to a version in ~8.0.1-ea.0.",
+    ],
+    [
+      "8.0.0-rc.30",
+      "@prisma/orm-mongo requires @prisma/orm-target-mongo@~8.0.1-ea.0, but scaffolds pin @prisma/orm-target-mongo to 8.0.0-rc.30.\nPin @prisma/orm-target-mongo to a version in ~8.0.1-ea.0.",
+    ],
+  ])("checks a MongoDB package at %s against the ranges of release 8.0", (version, problem) => {
+    const releasePins = {
+      "@prisma/orm-framework": "8.0.1",
+      "@prisma/orm-target-mongo": version,
+    };
+    expect(
+      findYarnPeerProblem(
+        { "@prisma/orm-mongo": ["@prisma/orm-framework", "@prisma/orm-target-mongo"] },
+        releasePins,
+        releasePins,
+        {
+          "@prisma/orm-mongo": [
+            {
+              packageSpec: "@prisma/orm-mongo",
+              peerDependencies: {
+                "@prisma/orm-framework": "~8.0.1",
+                "@prisma/orm-target-mongo": "~8.0.1-ea.0",
+              },
+              peerDependenciesMeta: {},
+            },
+          ],
+        },
+      ),
+    ).toBe(problem);
   });
 
   test("ignores optional peers", () => {
@@ -374,6 +504,7 @@ describe("findPlatformPackageProblem", () => {
 });
 
 const ormVersion = dependencyVersionMap["@prisma/orm-postgres"];
+const mongoVersion = dependencyVersionMap["@prisma/orm-mongo"];
 const npmPeersToday: Record<string, Record<string, string>> = {
   "@prisma/cli-engine": { "@prisma/management-api-sdk": "^1.55.0" },
   "@prisma/composer-prisma-cloud": {
@@ -395,8 +526,8 @@ const npmPeersToday: Record<string, Record<string, string>> = {
     "temporal-polyfill": "^1.0.8",
     "@prisma/orm-framework": ormVersion,
     "@prisma/orm-toolchain": ormVersion,
-    "@prisma/orm-family-mongo": ormVersion,
-    "@prisma/orm-target-mongo": ormVersion,
+    "@prisma/orm-family-mongo": mongoVersion,
+    "@prisma/orm-target-mongo": mongoVersion,
   },
   "@prisma/orm-postgres": {
     pg: "^8.22.0",
@@ -412,7 +543,7 @@ const npmPeersToday: Record<string, Record<string, string>> = {
     "temporal-polyfill": "^1.0.8",
     "@prisma/orm-framework": ormVersion,
     "@prisma/orm-toolchain": ormVersion,
-    "@prisma/orm-family-mongo": ormVersion,
+    "@prisma/orm-family-mongo": mongoVersion,
   },
   "@prisma/orm-target-postgres": {
     pg: "^8.22.0",
@@ -519,6 +650,7 @@ describe("check:pins", () => {
     const { exitCode, stdout } = await runCheckPins();
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Peers of the other packages an app lists are not checked.");
+    expect(stdout).toContain(`MongoDB apps use @prisma/orm-mongo ${mongoVersion}.`);
   });
 
   test("exits non-zero when create-prisma's prisma devDependency differs from the pin", async () => {
@@ -568,13 +700,14 @@ describe("check:pins", () => {
 
   test("exits non-zero when the ORM package gains a platform package", async () => {
     const { exitCode, stderr } = await runCheckPins({
-      extraPeers: { "@prisma/orm-mongo": { "@prisma/orm-adapter-mongo": ormVersion } },
+      extraPeers: { "@prisma/orm-mongo": { "@prisma/orm-adapter-mongo": mongoVersion } },
     });
     expect(exitCode).toBe(1);
     expect(stderr).toBe(
-      `@prisma/orm-mongo@${ormVersion} requires the peer dependency @prisma/orm-adapter-mongo, ` +
+      `@prisma/orm-mongo@${mongoVersion} requires the peer dependency @prisma/orm-adapter-mongo, ` +
         "which mongo apps do not list.\nAdd @prisma/orm-adapter-mongo to the mongo entry of " +
-        "ormPlatformPackages in src/constants/db-packages.ts and pin it to the ORM version.\n",
+        "ormPlatformPackages in src/constants/db-packages.ts and pin it to the version of that " +
+        "package in @prisma/orm-mongo's release.\n",
     );
   });
 
