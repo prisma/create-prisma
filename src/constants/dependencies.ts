@@ -17,7 +17,7 @@ const ORM_MONGO_VERSION = "8.0.1-ea.0";
 // When the range moves, move create-prisma's own exact devDependency too: the --region list
 // is type-checked against that SDK.
 const CLI_ENGINE_VERSION = "0.12.5";
-const MANAGEMENT_API_SDK_RANGE = "^1.119.0";
+const MANAGEMENT_API_SDK_RANGE = "^1.126.0";
 
 export const dependencyVersionMap = {
   "@astrojs/node": "^11.1.9",
