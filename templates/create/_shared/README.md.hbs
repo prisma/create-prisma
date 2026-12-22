@@ -136,4 +136,4 @@ After changing the contract, run:
 To use the framework's development server directly, run `{{runScriptCommand packageManager "dev"}}`. This direct mode requires `DATABASE_URL`.
 {{/if}}
 
-To update Prisma, change `prisma`, `@prisma/composer`, `@prisma/composer-prisma-cloud` and every `@prisma/orm-*` package in `package.json` together, and keep the versions exact. Each `prisma` version works with one Composer version and one ORM release.
+To update Prisma, change `prisma`, `@prisma/composer`, `@prisma/composer-prisma-cloud` and every `@prisma/orm-*` package together, in every `package.json` that lists them, and keep the versions exact. Each `prisma` version works with one Composer version and one ORM release.{{#if (eq packageManager "yarn")}} Also set `@prisma/cli-engine` and `@prisma/management-api-sdk` to what that `prisma` version lists in its `dependencies`.{{/if}}
