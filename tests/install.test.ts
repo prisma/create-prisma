@@ -870,7 +870,7 @@ describe("generated templates", () => {
                 expect(moduleSource).toContain("postgres({");
                 expect(moduleSource).toContain('config: "./prisma.config.ts"');
                 expect(prismaConfig).toContain("connection: process.env.DATABASE_URL!");
-                expect(seedSource).toContain("conflictOn: { email: user.email }");
+                expect(seedSource).toContain('conflictOn: ["email"]');
                 const composerSource = await readFile(
                   path.join(projectDir, prismaSourceRelative, "composer.ts"),
                   "utf8",
@@ -942,6 +942,7 @@ describe("generated templates", () => {
                     ...frameworkBuildAllowances,
                     "  workerd: true",
                     "minimumReleaseAgeExclude:",
+                    '  - "prisma"',
                     '  - "@prisma/*"',
                     "overrides:",
                     ...effectPackages.map(
