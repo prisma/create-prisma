@@ -1,28 +1,37 @@
 import type { CreateTemplate, PackageManager } from "../types";
 import { ormPlatformPackages } from "./db-packages";
 
+// The versions to change for a Prisma release. Once PRISMA_VERSION is published, also set the
+// prisma devDependency in package.json to it and run `bun install`. `bun run check:pins`
+// compares them with the registry and with package.json.
+//
 // Exact, because every app uses Composer: one prisma version carries one Composer and one
 // ORM version, and an update that moves only some of them stops the prisma commands.
-const COMPOSER_VERSION = "0.45.0";
-const ORM_VERSION = "8.0.0-rc.29";
-// The MongoDB packages are published at their own maturity level: 8.0.1-ea.0 beside 8.0.1.
-const ORM_MONGO_VERSION = "8.0.0-rc.29";
+const PRISMA_VERSION = "8.0.0-rc.46";
+const COMPOSER_VERSION = "0.46.0";
+// The versions that Composer version lists.
+const ALCHEMY_VERSION = "2.0.0-beta.88";
+const EFFECT_VERSION = "4.2.0";
+const ORM_VERSION = "8.0.0-rc.30";
+// Until release 8.0, every ORM package has one version. From then on, the MongoDB packages have
+// their own maturity level: 8.0.1-ea.0 beside 8.0.1.
+const ORM_MONGO_VERSION = "8.0.0-rc.30";
+// The version and the range the prisma CLI lists. Yarn apps list both, because Yarn does not
+// install peer dependencies. An exact SDK version beside prisma's range makes Yarn install
+// @prisma/orm-toolchain twice, and the ORM commands stop with CLI.SECOND_PACKAGE_COPY.
+// When the range moves, move create-prisma's own exact devDependency too: the --region list
+// is type-checked against that SDK.
+const CLI_ENGINE_VERSION = "0.12.5";
+const MANAGEMENT_API_SDK_RANGE = "^1.126.0";
 
 export const dependencyVersionMap = {
   "@astrojs/node": "^11.1.9",
   "@elysia/node": "^1.4.6",
   "@prisma/composer": COMPOSER_VERSION,
   "@prisma/composer-prisma-cloud": COMPOSER_VERSION,
-  // Yarn apps list it as a dev dependency, because Yarn does not install peer
-  // dependencies. Must match the version the prisma CLI depends on;
-  // `bun run check:pins` verifies that.
-  "@prisma/cli-engine": "0.12.2",
+  "@prisma/cli-engine": CLI_ENGINE_VERSION,
   "@prisma/dev": "0.27.0",
-  // Yarn apps list it as a dev dependency, as the CLI engine's peer. Must match the
-  // version the prisma CLI depends on, so the CLI and the engine share one copy;
-  // `bun run check:pins` verifies that. Bump create-prisma's own devDependency with it: the
-  // --region list is type-checked against that SDK.
-  "@prisma/management-api-sdk": "1.119.0",
+  "@prisma/management-api-sdk": MANAGEMENT_API_SDK_RANGE,
   "@prisma/orm-family-mongo": ORM_MONGO_VERSION,
   "@prisma/orm-family-sql": ORM_VERSION,
   "@prisma/orm-framework": ORM_VERSION,
@@ -39,17 +48,17 @@ export const dependencyVersionMap = {
   "@types/node": "^26.6.5",
   "@types/pg": "^8.20.0",
   "@vitejs/devtools": "0.7.6",
-  alchemy: "2.0.0-beta.88",
+  alchemy: ALCHEMY_VERSION,
   arktype: "^2.2.9",
   dotenv: "^18.0.10",
-  effect: "4.2.0",
+  effect: EFFECT_VERSION,
   mongodb: "^7.7.0",
   "mongodb-memory-server": "^12.0.0",
   nitro: "^3.0.261103-rc",
   pg: "^8.22.0",
   // Must match the @prisma/composer-cli version this prisma release depends on.
   // `bun run check:pins` verifies that against the Composer pins above.
-  prisma: "8.0.0-rc.45",
+  prisma: PRISMA_VERSION,
   // Node 22 and 24, and Node 26 builds without Temporal, need it for Temporal-backed date fields.
   "temporal-polyfill": "^1.0.8",
   tsdown: "^0.23.1",
