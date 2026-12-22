@@ -30,7 +30,7 @@ export type RegistryMetadata = {
   composerCloudPeerDependencies: Dependencies;
 };
 
-const EXACT_VERSION = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
+const EXACT_VERSION = /^\d+\.\d+\.\d+(-[\w.-]+)?$/;
 
 function isSameRelease(version: string, ormVersion: string): boolean {
   if (version === ormVersion) return true;

@@ -66,6 +66,12 @@ describe("findPinProblem", () => {
     expect(findPinProblem(pins, registry({}))).toBeUndefined();
   });
 
+  test("accepts prisma pinned to a development build", () => {
+    expect(
+      findPinProblem({ ...pins, prisma: "8.0.0-rc.45-dev.267" }, registry({})),
+    ).toBeUndefined();
+  });
+
   test("rejects an ORM platform package pinned apart from the ORM", () => {
     expect(
       findPinProblem({ ...pins, "@prisma/orm-target-postgres": "8.0.0-rc.24" }, registry({})),

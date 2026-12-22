@@ -21,7 +21,7 @@ describe("Prisma 8 dependency versions", () => {
   });
 
   test("pins the Prisma CLI to an exact version, not a tag or a range", () => {
-    expect(dependencyVersionMap.prisma).toMatch(/^\d+\.\d+\.\d+(-[\w.]+)?$/);
+    expect(dependencyVersionMap.prisma).toMatch(/^\d+\.\d+\.\d+(-[\w.-]+)?$/);
   });
 
   test("returns undefined for dependencies missing from the version map", () => {

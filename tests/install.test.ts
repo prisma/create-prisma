@@ -597,7 +597,7 @@ describe("generated templates", () => {
             expect(names).toContain("@prisma/composer");
             expect(names).toContain(getDbPackages(provider));
             for (const [name, version] of lines) {
-              expect(`${name}@${version}`).toMatch(/@\d+\.\d+\.\d+(-[\w.]+)?$/);
+              expect(`${name}@${version}`).toMatch(/@\d+\.\d+\.\d+(-[\w.-]+)?$/);
             }
           } finally {
             await rm(projectDir, { recursive: true, force: true });
