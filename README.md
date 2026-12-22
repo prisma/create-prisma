@@ -72,7 +72,7 @@ workspace. Choosing another workspace also updates the Prisma CLI's active works
 - `nuxt`
 - `tanstack-start`
 
-PostgreSQL and MongoDB are supported with PSL or TypeScript contract authoring. MongoDB support is in [Early Access](https://www.prisma.io/docs/versioning-and-support#maturity-levels): it is not finished, and a new release may change it. For supported package managers, see [Supported versions](#supported-versions).
+PostgreSQL and MongoDB are supported with PSL or TypeScript contract authoring. MongoDB support is in [Early Access](https://www.prisma.io/docs/versioning-and-support#maturity-levels): it is not finished, and a new release may change it. Every template uses Prisma Composer, which is [not Generally Available yet](https://www.prisma.io/docs/versioning-and-support#prisma-composer): any Composer release may break your app, and the commands it adds, such as `prisma deploy` and `prisma dev`, are in Preview. For supported package managers, see [Supported versions](#supported-versions).
 
 ## Options
 
