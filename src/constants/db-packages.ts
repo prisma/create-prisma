@@ -10,7 +10,7 @@ export function getDbPackages(provider: DatabaseProvider): string {
   }
 }
 
-// The ORM packages name each other as exact-version peers, so the app lists every one
+// The ORM packages name each other as peers of one release, so the app lists every one
 // itself and gets one installed copy of each. `bun run check:pins` compares each list
 // with the @prisma/* peers of the provider's ORM package on npm.
 export const ormPlatformPackages = {

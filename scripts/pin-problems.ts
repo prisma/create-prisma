@@ -6,8 +6,8 @@ import {
 import { dependencyVersionMap } from "../src/constants/dependencies";
 import type { DatabaseProvider } from "../src/types";
 
-export type Pins = Pick<
-  typeof dependencyVersionMap,
+type PinnedPackage = Extract<
+  keyof typeof dependencyVersionMap,
   | "prisma"
   | "@prisma/cli-engine"
   | "@prisma/management-api-sdk"
@@ -20,6 +20,8 @@ export type Pins = Pick<
   | "effect"
 >;
 
+export type Pins = Record<PinnedPackage, string>;
+
 type Dependencies = Record<string, string | undefined>;
 
 export type RegistryMetadata = {
@@ -28,27 +30,55 @@ export type RegistryMetadata = {
   composerCloudPeerDependencies: Dependencies;
 };
 
+const EXACT_VERSION = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
+
+function isSameRelease(version: string, ormVersion: string): boolean {
+  if (version === ormVersion) return true;
+  const [release, level] = version.split(/-(.*)/);
+  return release === ormVersion && /^(ea|preview|rc)\.\d+$/.test(level ?? "");
+}
+
+function findOrmPinProblem(pins: Pins): string | undefined {
+  const ormVersion = pins["@prisma/orm-postgres"];
+  const mongoVersion = pins["@prisma/orm-mongo"];
+
+  if (!EXACT_VERSION.test(ormVersion)) {
+    return `@prisma/orm-postgres is pinned to "${ormVersion}", which is not an exact version.`;
+  }
+  if (!isSameRelease(mongoVersion, ormVersion)) {
+    const belowGa = ormVersion.includes("-")
+      ? ""
+      : `, or to ${ormVersion} at a level below GA, such as ${ormVersion}-ea.0`;
+    return `@prisma/orm-mongo is pinned to ${mongoVersion} but @prisma/orm-postgres to ${ormVersion}. Pin it to ${ormVersion}${belowGa}.`;
+  }
+  for (const name of ormPlatformPackages.postgres) {
+    if (pins[name] !== ormVersion) {
+      return `${name} is pinned to ${pins[name]} but @prisma/orm-postgres to ${ormVersion}.`;
+    }
+  }
+  const sharedPackages: readonly string[] = ormPlatformPackages.postgres;
+  for (const name of ormPlatformPackages.mongo) {
+    if (!sharedPackages.includes(name) && pins[name] !== mongoVersion) {
+      return `${name} is pinned to ${pins[name]} but @prisma/orm-mongo to ${mongoVersion}.`;
+    }
+  }
+  return undefined;
+}
+
 export function findPinProblem(pins: Pins, registry: RegistryMetadata): string | undefined {
   const cliVersion = pins.prisma;
   const composerVersion = pins["@prisma/composer"];
   const composerCloudVersion = pins["@prisma/composer-prisma-cloud"];
   const ormVersion = pins["@prisma/orm-postgres"];
-  const mongoVersion = pins["@prisma/orm-mongo"];
 
-  if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(cliVersion)) {
+  if (!EXACT_VERSION.test(cliVersion)) {
     return `prisma is pinned to "${cliVersion}", which is not an exact version.`;
   }
   if (composerVersion !== composerCloudVersion) {
     return `@prisma/composer is pinned to ${composerVersion} but @prisma/composer-prisma-cloud to ${composerCloudVersion}.`;
   }
-  if (mongoVersion !== ormVersion) {
-    return `@prisma/orm-mongo is pinned to ${mongoVersion} but @prisma/orm-postgres to ${ormVersion}.`;
-  }
-  for (const name of new Set(Object.values(ormPlatformPackages).flat())) {
-    if (pins[name] !== ormVersion) {
-      return `${name} is pinned to ${pins[name]} but @prisma/orm-postgres to ${ormVersion}. The ORM packages peer each other at one exact version.`;
-    }
-  }
+  const ormPinProblem = findOrmPinProblem(pins);
+  if (ormPinProblem) return ormPinProblem;
 
   const composerCliVersion = registry.cliDependencies["@prisma/composer-cli"];
   if (!composerCliVersion) {
@@ -108,7 +138,7 @@ export function findPinProblem(pins: Pins, registry: RegistryMetadata): string |
   if (!cloudOrmPeer) {
     return `@prisma/composer-prisma-cloud@${composerCloudVersion} does not declare a peerDependency on @prisma/orm-postgres.`;
   }
-  if (cloudOrmPeer !== ormVersion) {
+  if (!Bun.semver.satisfies(ormVersion, cloudOrmPeer)) {
     return (
       `Version mismatch: @prisma/composer-prisma-cloud@${composerCloudVersion} peers ` +
       `@prisma/orm-postgres@${cloudOrmPeer}, but scaffolds pin it to ${ormVersion}.\n` +
@@ -216,7 +246,7 @@ export function findYarnPeerProblem(
       }
       const pin = versions[name];
       const minimum = pin?.replace(/^[\^~]/, "");
-      if (!pin || !minimum || !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(minimum)) {
+      if (!pin || !minimum || !EXACT_VERSION.test(minimum)) {
         return `${name} is pinned to "${pin}", so check:pins cannot tell whether it satisfies ${packageSpec}'s peer range ${range}.`;
       }
       if (!Bun.semver.satisfies(minimum, range ?? "")) {

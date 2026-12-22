@@ -1,11 +1,18 @@
 import type { CreateTemplate, PackageManager } from "../types";
 import { ormPlatformPackages } from "./db-packages";
 
+// Exact, because every app uses Composer: one prisma version carries one Composer and one
+// ORM version, and an update that moves only some of them stops the prisma commands.
+const COMPOSER_VERSION = "0.45.0";
+const ORM_VERSION = "8.0.0-rc.29";
+// The MongoDB packages are published at their own maturity level: 8.0.1-ea.0 beside 8.0.1.
+const ORM_MONGO_VERSION = "8.0.0-rc.29";
+
 export const dependencyVersionMap = {
   "@astrojs/node": "^11.1.9",
   "@elysia/node": "^1.4.6",
-  "@prisma/composer": "0.45.0",
-  "@prisma/composer-prisma-cloud": "0.45.0",
+  "@prisma/composer": COMPOSER_VERSION,
+  "@prisma/composer-prisma-cloud": COMPOSER_VERSION,
   // Yarn apps list it as a dev dependency, because Yarn does not install peer
   // dependencies. Must match the version the prisma CLI depends on;
   // `bun run check:pins` verifies that.
@@ -16,18 +23,18 @@ export const dependencyVersionMap = {
   // `bun run check:pins` verifies that. Bump create-prisma's own devDependency with it: the
   // --region list is type-checked against that SDK.
   "@prisma/management-api-sdk": "1.119.0",
-  "@prisma/orm-family-mongo": "8.0.0-rc.29",
-  "@prisma/orm-family-sql": "8.0.0-rc.29",
-  "@prisma/orm-framework": "8.0.0-rc.29",
-  "@prisma/orm-mongo": "8.0.0-rc.29",
-  // Must match both @prisma/composer-prisma-cloud's exact peerDependency (or npm
+  "@prisma/orm-family-mongo": ORM_MONGO_VERSION,
+  "@prisma/orm-family-sql": ORM_VERSION,
+  "@prisma/orm-framework": ORM_VERSION,
+  "@prisma/orm-mongo": ORM_MONGO_VERSION,
+  // Must match both @prisma/composer-prisma-cloud's peerDependency (or npm
   // install fails with ERESOLVE) and the @prisma/orm-toolchain the prisma CLI
   // bundles (or `prisma contract emit` rejects the ORM packages).
   // `bun run check:pins` verifies both.
-  "@prisma/orm-postgres": "8.0.0-rc.29",
-  "@prisma/orm-target-mongo": "8.0.0-rc.29",
-  "@prisma/orm-target-postgres": "8.0.0-rc.29",
-  "@prisma/orm-toolchain": "8.0.0-rc.29",
+  "@prisma/orm-postgres": ORM_VERSION,
+  "@prisma/orm-target-mongo": ORM_MONGO_VERSION,
+  "@prisma/orm-target-postgres": ORM_VERSION,
+  "@prisma/orm-toolchain": ORM_VERSION,
   "@sveltejs/adapter-node": "^6.0.0",
   "@types/node": "^26.6.5",
   "@types/pg": "^8.20.0",
