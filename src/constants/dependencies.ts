@@ -7,14 +7,15 @@ import { ormPlatformPackages } from "./db-packages";
 //
 // Exact, because every app uses Composer: one prisma version carries one Composer and one
 // ORM version, and an update that moves only some of them stops the prisma commands.
-const PRISMA_VERSION = "8.0.1";
-const COMPOSER_VERSION = "0.47.0";
+const PRISMA_VERSION = "8.0.0-rc.46";
+const COMPOSER_VERSION = "0.46.0";
 // The versions that Composer version lists.
 const ALCHEMY_VERSION = "2.0.0-beta.88";
 const EFFECT_VERSION = "4.2.0";
-const ORM_VERSION = "8.0.1";
-// The MongoDB packages are published at their own maturity level: 8.0.1-ea.0 beside 8.0.1.
-const ORM_MONGO_VERSION = "8.0.1-ea.0";
+const ORM_VERSION = "8.0.0-rc.30";
+// Until release 8.0, every ORM package has one version. From then on, the MongoDB packages have
+// their own maturity level: 8.0.1-ea.0 beside 8.0.1.
+const ORM_MONGO_VERSION = "8.0.0-rc.30";
 // The version and the range the prisma CLI lists. Yarn apps list both, because Yarn does not
 // install peer dependencies. An exact SDK version beside prisma's range makes Yarn install
 // @prisma/orm-toolchain twice, and the ORM commands stop with CLI.SECOND_PACKAGE_COPY.
