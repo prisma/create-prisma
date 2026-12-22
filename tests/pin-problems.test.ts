@@ -265,6 +265,43 @@ describe("findYarnPeerProblem", () => {
     ).toBeUndefined();
   });
 
+  test.each([
+    ["8.0.1-ea.0", undefined],
+    ["8.0.1", undefined],
+    [
+      "8.1.0-ea.0",
+      "@prisma/orm-mongo requires @prisma/orm-target-mongo@~8.0.1-ea.0, but scaffolds pin @prisma/orm-target-mongo to 8.1.0-ea.0.\nPin @prisma/orm-target-mongo to a version in ~8.0.1-ea.0.",
+    ],
+    [
+      "8.0.0-rc.30",
+      "@prisma/orm-mongo requires @prisma/orm-target-mongo@~8.0.1-ea.0, but scaffolds pin @prisma/orm-target-mongo to 8.0.0-rc.30.\nPin @prisma/orm-target-mongo to a version in ~8.0.1-ea.0.",
+    ],
+  ])("checks a MongoDB package at %s against the ranges of release 8.0", (version, problem) => {
+    const releasePins = {
+      "@prisma/orm-framework": "8.0.1",
+      "@prisma/orm-target-mongo": version,
+    };
+    expect(
+      findYarnPeerProblem(
+        { "@prisma/orm-mongo": ["@prisma/orm-framework", "@prisma/orm-target-mongo"] },
+        releasePins,
+        releasePins,
+        {
+          "@prisma/orm-mongo": [
+            {
+              packageSpec: "@prisma/orm-mongo",
+              peerDependencies: {
+                "@prisma/orm-framework": "~8.0.1",
+                "@prisma/orm-target-mongo": "~8.0.1-ea.0",
+              },
+              peerDependenciesMeta: {},
+            },
+          ],
+        },
+      ),
+    ).toBe(problem);
+  });
+
   test("ignores optional peers", () => {
     expect(
       findYarnPeerProblem(
@@ -613,6 +650,7 @@ describe("check:pins", () => {
     const { exitCode, stdout } = await runCheckPins();
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Peers of the other packages an app lists are not checked.");
+    expect(stdout).toContain(`MongoDB apps use @prisma/orm-mongo ${mongoVersion}.`);
   });
 
   test("exits non-zero when create-prisma's prisma devDependency differs from the pin", async () => {
@@ -668,7 +706,8 @@ describe("check:pins", () => {
     expect(stderr).toBe(
       `@prisma/orm-mongo@${mongoVersion} requires the peer dependency @prisma/orm-adapter-mongo, ` +
         "which mongo apps do not list.\nAdd @prisma/orm-adapter-mongo to the mongo entry of " +
-        "ormPlatformPackages in src/constants/db-packages.ts and pin it to the ORM version.\n",
+        "ormPlatformPackages in src/constants/db-packages.ts and pin it to the version of that " +
+        "package in @prisma/orm-mongo's release.\n",
     );
   });
 

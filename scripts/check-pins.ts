@@ -131,7 +131,8 @@ console.log(
     `CLI engine ${dependencyVersionMap["@prisma/cli-engine"]} and management API SDK ` +
     `${dependencyVersionMap["@prisma/management-api-sdk"]}. prisma and Composer both use ORM ` +
     `${dependencyVersionMap["@prisma/orm-postgres"]}, alchemy ${dependencyVersionMap.alchemy} ` +
-    `and effect ${dependencyVersionMap.effect}.\nEvery app lists the @prisma/* peers of its ORM ` +
+    `and effect ${dependencyVersionMap.effect}. MongoDB apps use @prisma/orm-mongo ` +
+    `${dependencyVersionMap["@prisma/orm-mongo"]}.\nEvery app lists the @prisma/* peers of its ORM ` +
     `package. Yarn apps declare the required peers of ` +
     `${Object.values(peerRegistry)
       .flat()

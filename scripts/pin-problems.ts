@@ -298,7 +298,7 @@ export function findPlatformPackageProblem(
       if (!listed.includes(name)) {
         return (
           `${specs} requires the peer dependency ${name}, which ${provider} apps do not list.\n` +
-          `Add ${name} to the ${provider} entry of ${fixLocation} and pin it to the ORM version.`
+          `Add ${name} to the ${provider} entry of ${fixLocation} and pin it to the version of that package in ${facade}'s release.`
         );
       }
     }
