@@ -1,13 +1,17 @@
 import type { CreateTemplate, PackageManager } from "../types";
 import { ormPlatformPackages } from "./db-packages";
 
-// Every version to change for a Prisma release. package.json's prisma devDependency must
-// equal PRISMA_VERSION; `bun run check:pins` compares all of these with npm.
+// The versions to change for a Prisma release. Once PRISMA_VERSION is published, also set the
+// prisma devDependency in package.json to it and run `bun install`. `bun run check:pins`
+// compares them with the registry and with package.json.
 //
 // Exact, because every app uses Composer: one prisma version carries one Composer and one
 // ORM version, and an update that moves only some of them stops the prisma commands.
 const PRISMA_VERSION = "8.0.1";
 const COMPOSER_VERSION = "0.47.0";
+// The versions that Composer version lists.
+const ALCHEMY_VERSION = "2.0.0-beta.88";
+const EFFECT_VERSION = "4.2.0";
 const ORM_VERSION = "8.0.1";
 // The MongoDB packages are published at their own maturity level: 8.0.1-ea.0 beside 8.0.1.
 const ORM_MONGO_VERSION = "8.0.1-ea.0";
@@ -43,10 +47,10 @@ export const dependencyVersionMap = {
   "@types/node": "^26.6.5",
   "@types/pg": "^8.20.0",
   "@vitejs/devtools": "0.7.6",
-  alchemy: "2.0.0-beta.88",
+  alchemy: ALCHEMY_VERSION,
   arktype: "^2.2.9",
   dotenv: "^18.0.10",
-  effect: "4.2.0",
+  effect: EFFECT_VERSION,
   mongodb: "^7.7.0",
   "mongodb-memory-server": "^12.0.0",
   nitro: "^3.0.261103-rc",

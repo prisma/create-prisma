@@ -492,6 +492,7 @@ describe("createBaselineMigration", () => {
   });
   const refSet = prismaSuccess("migration.ref.set", {
     ref: { name: "production", hash: contractHash, invariants: [] },
+    addedInvariants: [],
   });
   const offContractPlan = (result: object) => {
     expect(schemaErrors(resultSchemaFor("migration.plan"), plan(result))).toBeDefined();
