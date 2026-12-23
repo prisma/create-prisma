@@ -25,7 +25,8 @@ const select = mock(async (options: { message?: string; options?: { value: strin
 });
 const warn = mock(() => {});
 const note = mock(() => {});
-const cancel = mock((_message?: string) => {});
+const { cancel: showCancel } = clack;
+const cancel = mock((...args: Parameters<typeof showCancel>) => showCancel(...args));
 
 mock.module("@clack/prompts", () => ({
   ...clack,
