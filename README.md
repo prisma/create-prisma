@@ -87,12 +87,12 @@ PostgreSQL and MongoDB are supported with PSL or TypeScript contract authoring. 
 - `--workspace <id-or-name>`
 - `--region <id>`: region of the Prisma project the deploy creates (default: `us-east-1`)
 - `--skills <agents>|none`: agents to install skill files for, comma-separated from `claude`, `cursor`, `agents`, `devin` (default: all). `--skills none` writes no `.claude/`, `.cursor/`, `.agents/`, or `.devin/` directories, no `postinstall` hook, and no `skills:sync` script, and records `skills: { agents: [] }` in `prisma.config.ts`. Interactive runs ask instead.
-- `--yes`: accept the default for everything you do not pass, without asking. The default is not to deploy.
+- `--yes`: accept the default for everything you do not pass, without asking. The default is not to deploy, except with `--json`.
 - `--force`: overwrite generated starter and Prisma files in a non-empty directory. This replaces existing Prisma config, contract, and database-client files; back up edits first. A non-empty standard `migrations` path is protected: use a new directory for a fresh starter, or continue working in the existing project with the Prisma CLI. Custom migration paths are not detected.
 - `--verbose`
 - `--json`
 
-When stdin is not a terminal, as under most agents and CI, nobody can answer a question. create-prisma then stops before it writes any files, unless `--yes`, `--json` or the options you pass leave nothing to ask. npm keeps options for itself unless they come after `--`:
+When stdin is not a terminal, as under most agents and CI, nobody can answer a question. create-prisma then stops before it writes any files, unless `--yes`, `--json` or the options you pass leave nothing to ask. `--json` also deploys the app, unless you pass `--no-deploy`. npm keeps options for itself unless they come after `--`:
 
 ```bash
 npm create prisma@latest -- my-app --yes

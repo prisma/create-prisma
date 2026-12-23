@@ -25,12 +25,14 @@ const select = mock(async (options: { message?: string; options?: { value: strin
 });
 const warn = mock(() => {});
 const note = mock(() => {});
+const cancel = mock((_message?: string) => {});
 
 mock.module("@clack/prompts", () => ({
   ...clack,
   text,
   select,
   note,
+  cancel,
   log: { ...clack.log, warn },
 }));
 
@@ -50,6 +52,7 @@ beforeEach(async () => {
   select.mockClear();
   warn.mockClear();
   note.mockClear();
+  cancel.mockClear();
 });
 
 afterEach(async () => {
@@ -101,13 +104,9 @@ describe("without a terminal", () => {
           }),
         ),
       );
-      expect(result).toMatchObject({
-        ok: false,
-        error: {
-          stage: "collect_context",
-          message: expect.stringContaining("`npm create prisma@latest -- my-app --yes`"),
-        },
-      });
+      const message = expect.stringContaining("`npm create prisma@latest -- my-app --yes`");
+      expect(result).toMatchObject({ ok: false, error: { stage: "collect_context", message } });
+      expect(cancel.mock.calls.map(([shown]) => shown)).toEqual([message]);
       expect(text).not.toHaveBeenCalled();
       expect(select).not.toHaveBeenCalled();
       expect(await readdir(rootDir)).toEqual([]);

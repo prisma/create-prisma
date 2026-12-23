@@ -87,7 +87,7 @@ MongoDB is not provisioned by Composer. `module.ts` declares `MONGODB_URL` as a 
 {{#if (eq provider "postgres")}}
 ### Replace the sample models
 
-**Only if the app has never been deployed.** This deletes the migrations, and the next deploy of an app that is already deployed fails without them. If you have deployed it, even as a preview, [change the contract](#change-the-contract) instead.
+**Only if the app has never been deployed.** A deploy that create-prisma ran while creating the project counts, and so does a preview or a failed deploy. If you are not sure, [change the contract](#change-the-contract) instead, which is safe either way. These steps delete the migrations, and a deployed app's next deploy fails without them.
 
 1. Replace the `User` and `Post` models in the contract with your own. Then change the code that reads `User`: `seed.ts` and `users.ts` next to the contract, and the files that import `listUsers`.
 2. Delete the `migrations` folder.
@@ -103,6 +103,8 @@ MongoDB is not provisioned by Composer. `module.ts` declares `MONGODB_URL` as a 
    ```bash
    {{{prismaCommand packageManager "migration ref set production <migration-directory>"}}}
    ```
+
+5. Commit the contract, the changed code and the `migrations/` folder together before the first deploy.
 
 If you have already run the app locally, start it once with `--fresh`, which deletes its local data:
 
@@ -139,4 +141,6 @@ After changing the contract, run:
 ```
 {{/if}}
 
-To update Prisma, change `prisma`, `@prisma/composer`, `@prisma/composer-prisma-cloud` and every `@prisma/orm-*` package together, in every `package.json` that lists them, and keep the versions exact. Each `prisma` version works with one Composer version and one ORM release.{{#if (eq packageManager "yarn")}} Also set `@prisma/cli-engine` and `@prisma/management-api-sdk` to what that `prisma` version lists in its `dependencies`.{{/if}}
+### Update Prisma
+
+Change `prisma`, `@prisma/composer`, `@prisma/composer-prisma-cloud` and every `@prisma/orm-*` package together, in every `package.json` that lists them, and keep the versions exact. Each `prisma` version works with one Composer version and one ORM release.{{#if (eq packageManager "yarn")}} Also set `@prisma/cli-engine` and `@prisma/management-api-sdk` to what that `prisma` version lists in its `dependencies`.{{/if}}
