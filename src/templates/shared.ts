@@ -28,10 +28,13 @@ Handlebars.registerHelper(
         )
       : "",
 );
+const localCommand = (packageManager: PackageManager | undefined, binary: string, args: string) =>
+  packageManager ? getLocalPackageBinaryCommand(packageManager, binary, args.split(" ")) : "";
+Handlebars.registerHelper("localCommand", localCommand);
 Handlebars.registerHelper(
   "prismaCommand",
   (packageManager: PackageManager | undefined, args: string) =>
-    packageManager ? getLocalPackageBinaryCommand(packageManager, "prisma", args.split(" ")) : "",
+    localCommand(packageManager, "prisma", args),
 );
 Handlebars.registerHelper(
   "runtimeScript",

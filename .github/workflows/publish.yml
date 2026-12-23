@@ -153,7 +153,7 @@ jobs:
 
   preview:
     name: Publish PR preview
-    needs: [windows-smoke, linux-composer-dev-smoke]
+    needs: [windows-smoke, linux-composer-dev-smoke, template-checks]
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&

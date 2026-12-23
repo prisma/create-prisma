@@ -2,7 +2,10 @@ import { Effect } from "effect";
 
 import { CreateFailure } from "../create-outcome";
 
-/** Shows a prompt, or fails when stdin is not a terminal, where nobody could answer it. */
+/**
+ * Asks one of the questions that collect a new project's options, so its failure is at
+ * `collect_context`. Fails when stdin is not a terminal, where nobody could answer.
+ */
 export const askQuestion = Effect.fn("Prompts.ask")(function* <A>(ask: () => Promise<A>) {
   if (process.stdin.isTTY !== true) {
     return yield* new CreateFailure({

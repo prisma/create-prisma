@@ -87,9 +87,11 @@ MongoDB is not provisioned by Composer. `module.ts` declares `MONGODB_URL` as a 
 {{#if (eq provider "postgres")}}
 ### Replace the sample models
 
-**Only if the app has never been deployed.** A deploy that create-prisma ran while creating the project counts, and so does a preview or a failed deploy. If you are not sure, [change the contract](#change-the-contract) instead, which is safe either way. These steps delete the migrations, and a deployed app's next deploy fails without them.
+**Only if the app has never been deployed.** A deploy that create-prisma ran while creating the project counts, and so does a preview or a failed deploy. If you are not sure, [change the contract](#change-the-contract) instead, which works either way. In a deployed app, removing a model there deletes its table and rows in production.
 
-1. Replace the `User` and `Post` models in the contract with your own. Then change the code that reads `User`: `seed.ts` and `users.ts` next to the contract, and the files that import `listUsers`.
+These steps delete the migrations, and a deployed app's next deploy fails without them.
+
+1. Replace the `User` and `Post` models in the contract, and the comment above them, with your own. Then change the code that reads `User`: `seed.ts` and `users.ts` next to the contract, and the routes, services and pages that use `listUsers` or show its result.
 2. Delete the `migrations` folder.
 3. Emit the contract and plan a first migration. The second command prints the migration directory it writes:
 
@@ -104,13 +106,27 @@ MongoDB is not provisioned by Composer. `module.ts` declares `MONGODB_URL` as a 
    {{{prismaCommand packageManager "migration ref set production <migration-directory>"}}}
    ```
 
-5. Commit the contract, the changed code and the `migrations/` folder together before the first deploy.
+{{#if (eq template "svelte")}}
+5. Run `{{runScriptCommand packageManager "check"}}`. It reports code that still uses the samples.
+{{else if (eq template "nuxt")}}
+5. Run `{{runScriptCommand packageManager "typecheck"}}`. It reports code that still uses the samples, except in `app/pages/index.vue`, which declares its own `User` type.
+{{else if (eq template "tanstack-start")}}
+5. Run `{{runScriptCommand packageManager "typecheck"}}`. It reports code that still uses the samples.
+{{else if (eq template "turborepo")}}
+5. Run `{{runScriptCommand packageManager "typecheck"}}`. It reports code that still uses the samples.
+{{else if (eq template "astro")}}
+5. Run `{{{localCommand packageManager "tsc" "--noEmit"}}}`. It reports code that still uses the samples, except in `src/pages/index.astro`, because it does not read `.astro` files.
+{{else}}
+5. Run `{{{localCommand packageManager "tsc" "--noEmit"}}}`. It reports code that still uses the samples.
+{{/if}}
+6. If you have already run the app locally, start it once with `--fresh`, which deletes its local data:
 
-If you have already run the app locally, start it once with `--fresh`, which deletes its local data:
+   ```bash
+   {{runScriptCommand packageManager "dev:composer" "--fresh"}}
+   ```
 
-```bash
-{{runScriptCommand packageManager "dev:composer" "--fresh"}}
-```
+7. Remove this section, and what "Deploy" says about starter users.
+8. Commit the contract, the changed code and the `migrations/` folder together before the first deploy.
 
 ### Change the contract
 

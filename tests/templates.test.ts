@@ -4,7 +4,10 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { scaffoldCreateFrameworkTemplate } from "../src/templates/render-create-template";
+import {
+  scaffoldCreateFrameworkTemplate,
+  scaffoldCreateSharedTemplates,
+} from "../src/templates/render-create-template";
 import { createTemplates } from "../src/types";
 
 const templatesRoot = path.join(import.meta.dir, "..", "templates");
@@ -13,6 +16,39 @@ test("no template ships a .gitignore, which npm leaves out of the package", asyn
   const entries = await readdir(templatesRoot, { recursive: true });
   expect(entries.filter((entry) => path.basename(entry) === ".gitignore")).toEqual([]);
 });
+
+test("CI checks every template", async () => {
+  const workflow = Bun.YAML.parse(
+    await readFile(path.join(import.meta.dir, "../.github/workflows/publish.yml"), "utf8"),
+  ) as { jobs: Record<string, { strategy?: { matrix: { template: string[] } } }> };
+  expect(workflow.jobs["template-checks"]?.strategy?.matrix.template.toSorted()).toEqual(
+    [...createTemplates].toSorted(),
+  );
+});
+
+test.each([
+  ["postgres", true],
+  ["mongo", false],
+] as const)(
+  "the README of a %s project explains replacing the samples: %p",
+  async (provider, explains) => {
+    const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-template-"));
+    try {
+      await scaffoldCreateSharedTemplates({
+        projectDir,
+        projectName: "app",
+        template: "minimal",
+        provider,
+        authoring: "psl",
+        packageManager: "npm",
+      });
+      const readme = await readFile(path.join(projectDir, "README.md"), "utf8");
+      expect(readme.includes("Replace the sample models")).toBe(explains);
+    } finally {
+      await rm(projectDir, { recursive: true, force: true });
+    }
+  },
+);
 
 test.each([...createTemplates])(
   "the %s template writes its ignore file as .gitignore",

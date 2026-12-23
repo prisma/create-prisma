@@ -451,6 +451,32 @@ describe("Prisma setup commands", () => {
     });
   });
 
+  test("leaves a MongoDB contract as prisma orm init wrote it", async () => {
+    await withTempProject(async (projectDir) => {
+      const context = await collectPrismaSetupContext(
+        { json: true, deploy: false, packageManager: "npm", provider: "mongo" },
+        { projectDir },
+      );
+      await writeInitContract(projectDir);
+      await applicationRuntime.runPromise(
+        runPrismaInit(context, projectDir).pipe(
+          Effect.provideService(CommandRunner, {
+            run: () =>
+              Effect.succeed({
+                exitCode: 0,
+                stdout: prismaSuccess("orm.init", ormInitResult),
+                stderr: "",
+              }),
+            runChecked: () => Effect.die("Expected structured Prisma execution"),
+          }),
+        ),
+      );
+      expect(await readFile(path.join(projectDir, "src/prisma/contract.prisma"), "utf8")).toBe(
+        initContract,
+      );
+    });
+  });
+
   test("labels the sample models of a TypeScript contract", async () => {
     await withTempProject(async (projectDir) => {
       const context = await collectPrismaSetupContext(

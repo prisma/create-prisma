@@ -208,16 +208,16 @@ function readmeCommands(readme: string, heading: string): string[] {
 }
 
 async function replaceSampleModels(projectDir: string) {
+  const contractPath = path.join(projectDir, "src/prisma/contract.prisma");
+  const contract = await readFile(contractPath, "utf8");
+  const sectionNamedInContract = /^\/\/ Sample models\..* follow "([^"]+)"/m.exec(contract)?.[1];
+  expect(sectionNamedInContract).toBeDefined();
   const readme = await readFile(path.join(projectDir, "README.md"), "utf8");
-  const [emit, plan, setRef, startFresh, ...rest] = readmeCommands(
-    readme,
-    "Replace the sample models",
-  );
+  const [emit, plan, setRef, startFresh, ...rest] = readmeCommands(readme, sectionNamedInContract!);
   expect(startFresh).toBe("bun run dev:composer --fresh");
   expect(rest).toEqual([]);
 
-  const contractPath = path.join(projectDir, "src/prisma/contract.prisma");
-  const [beforeSamples] = (await readFile(contractPath, "utf8")).split("// Sample models.");
+  const [beforeSamples] = contract.split("// Sample models.");
   await writeFile(contractPath, `${beforeSamples}model Book {\n  id Int @id\n  title String\n}\n`);
   const migrationsDir = path.join(projectDir, "migrations");
   await rm(migrationsDir, { recursive: true });
