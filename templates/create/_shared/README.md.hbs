@@ -119,14 +119,13 @@ These steps delete the migrations, and a deployed app's next deploy fails withou
 {{else}}
 5. Run `{{{localCommand packageManager "tsc" "--noEmit"}}}`. It reports code that still uses the samples.
 {{/if}}
-6. If you have already run the app locally, start it once with `--fresh`, which deletes its local data:
+6. Remove this section, and what "Deploy" says about starter users.
+7. Commit the contract, the changed code and the `migrations/` folder together before the first deploy.
+8. If you have already run the app locally, start it once with `--fresh`, which deletes its local data:
 
    ```bash
    {{runScriptCommand packageManager "dev:composer" "--fresh"}}
    ```
-
-7. Remove this section, and what "Deploy" says about starter users.
-8. Commit the contract, the changed code and the `migrations/` folder together before the first deploy.
 
 ### Change the contract
 
