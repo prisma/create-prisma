@@ -17,6 +17,10 @@ A minimal Prisma 8 monorepo with Turborepo and a plain Node.js HTTP server.
 
 This builds the workspace and starts it with Composer. PostgreSQL projects get a local Prisma Postgres database and apply the committed migrations automatically.
 
+To leave it running in the background, use `{{runScriptCommand packageManager "dev:composer" "--detach"}}`. `{{{prismaCommand packageManager "dev stop"}}}` stops it.
+
+To run the workspace's development tasks directly, use `{{runScriptCommand packageManager "dev"}}`. This direct mode requires `DATABASE_URL`.
+
 ## Deploy
 
 ```bash
@@ -40,36 +44,6 @@ MongoDB is not provisioned by Composer. `module.ts` declares `MONGODB_URL` as a 
 - Contract: `packages/database/src/contract{{#if (eq authoring "typescript")}}.ts{{else}}.prisma{{/if}}`
 - Prisma and Composer config: `prisma.config.ts`
 - Composer app: `module.ts` and `service.ts`
-
-{{#if (eq provider "postgres")}}
-After changing the contract, emit it:
-
-```bash
-{{runScriptCommand packageManager "contract:emit"}}
-```
-
-Plan a migration from the contract the production ref points at to the new contract. The command prints the migration directory it writes:
-
-```bash
-{{{prismaCommand packageManager "migration plan --name <change-name> --from production"}}}
-```
-
-Point the production ref at that directory, so the next deploy migrates production to it:
-
-```bash
-{{{prismaCommand packageManager "migration ref set production <migration-directory>"}}}
-```
-
-Commit the contract and the `migrations/` folder together.
-{{else}}
-After changing the contract, run:
-
-```bash
-{{runScriptCommand packageManager "contract:emit"}}
-```
-{{/if}}
-
-To run the workspace's development tasks directly, use `{{runScriptCommand packageManager "dev"}}`. This direct mode requires `DATABASE_URL`.
 {{else}}
 A minimal {{template}} app with Prisma 8 and Prisma Composer.
 
@@ -80,6 +54,10 @@ A minimal {{template}} app with Prisma 8 and Prisma Composer.
 ```
 
 This builds the app and starts it with Composer. PostgreSQL projects get a local Prisma Postgres database and apply the committed migrations automatically.
+
+To leave it running in the background, use `{{runScriptCommand packageManager "dev:composer" "--detach"}}`. `{{{prismaCommand packageManager "dev stop"}}}` stops it.
+
+To use the framework's development server directly, run `{{runScriptCommand packageManager "dev"}}`. This direct mode requires `DATABASE_URL`.
 
 ## Deploy
 
@@ -104,8 +82,36 @@ MongoDB is not provisioned by Composer. `module.ts` declares `MONGODB_URL` as a 
 - Contract: `src/prisma/contract{{#if (eq authoring "typescript")}}.ts{{else}}.prisma{{/if}}`
 - Prisma and Composer config: `prisma.config.ts`
 - Composer app: `module.ts` and `service.ts`
+{{/if}}
 
 {{#if (eq provider "postgres")}}
+### Replace the sample models
+
+**Only if the app has never been deployed.** This deletes the migrations, and the next deploy of an app that is already deployed fails without them. If you have deployed it, even as a preview, [change the contract](#change-the-contract) instead.
+
+1. Replace the `User` and `Post` models in the contract with your own. Then change the code that reads `User`: `seed.ts` and `users.ts` next to the contract, and the files that import `listUsers`.
+2. Delete the `migrations` folder.
+3. Emit the contract and plan a first migration. The second command prints the migration directory it writes:
+
+   ```bash
+   {{runScriptCommand packageManager "contract:emit"}}
+   {{{prismaCommand packageManager "migration plan --name init"}}}
+   ```
+
+4. Point the production ref at that directory:
+
+   ```bash
+   {{{prismaCommand packageManager "migration ref set production <migration-directory>"}}}
+   ```
+
+If you have already run the app locally, start it once with `--fresh`, which deletes its local data:
+
+```bash
+{{runScriptCommand packageManager "dev:composer" "--fresh"}}
+```
+
+### Change the contract
+
 After changing the contract, emit it:
 
 ```bash
@@ -131,9 +137,6 @@ After changing the contract, run:
 ```bash
 {{runScriptCommand packageManager "contract:emit"}}
 ```
-{{/if}}
-
-To use the framework's development server directly, run `{{runScriptCommand packageManager "dev"}}`. This direct mode requires `DATABASE_URL`.
 {{/if}}
 
 To update Prisma, change `prisma`, `@prisma/composer`, `@prisma/composer-prisma-cloud` and every `@prisma/orm-*` package together, in every `package.json` that lists them, and keep the versions exact. Each `prisma` version works with one Composer version and one ORM release.{{#if (eq packageManager "yarn")}} Also set `@prisma/cli-engine` and `@prisma/management-api-sdk` to what that `prisma` version lists in its `dependencies`.{{/if}}

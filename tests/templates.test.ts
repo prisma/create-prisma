@@ -35,6 +35,31 @@ test.each([...createTemplates])(
   },
 );
 
+test.each(["next", "tanstack-start"] as const)(
+  "the %s template commits .env.example and ignores real env files",
+  async (template) => {
+    const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-template-"));
+    try {
+      await scaffoldCreateFrameworkTemplate({
+        projectDir,
+        projectName: "app",
+        template,
+        provider: "postgres",
+        authoring: "psl",
+        packageManager: "npm",
+      });
+      const git = (...args: string[]) =>
+        Bun.spawnSync(["git", ...args], { cwd: projectDir }).stdout.toString();
+      git("init");
+      expect(git("check-ignore", ".env", ".env.local", ".env.production", ".env.example")).toBe(
+        ".env\n.env.local\n.env.production\n",
+      );
+    } finally {
+      await rm(projectDir, { recursive: true, force: true });
+    }
+  },
+);
+
 test.each([
   ["npm", 'tsdown --watch --on-success "node dist/server.mjs"'],
   ["bun", "bun --watch src/main.ts"],

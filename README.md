@@ -25,6 +25,8 @@ bunx create-prisma@latest my-app
 
 The CLI initializes Prisma 8 with the `prisma` version this create-prisma release pins, installs dependencies, emits the contract, and generates a deployable Composer app. PostgreSQL projects use Composer's native Prisma Postgres provider, including migrations and a typed runtime client.
 
+Flags after the generated `dev:composer` and `deploy` scripts reach `prisma dev` and `prisma deploy`: `pnpm run dev:composer --detach`, or with npm `npm run dev:composer -- --detach`.
+
 PostgreSQL apps with Composer include `@prisma/dev` as a project devDependency for local Postgres. In a monorepo it belongs at the root, where Composer runs. Prisma 8 does not include this runtime itself. MongoDB apps do not need it.
 
 create-prisma checks the selected package manager before writing project files and never upgrades your package manager automatically.
@@ -85,10 +87,16 @@ PostgreSQL and MongoDB are supported with PSL or TypeScript contract authoring. 
 - `--workspace <id-or-name>`
 - `--region <id>`: region of the Prisma project the deploy creates (default: `us-east-1`)
 - `--skills <agents>|none`: agents to install skill files for, comma-separated from `claude`, `cursor`, `agents`, `devin` (default: all). `--skills none` writes no `.claude/`, `.cursor/`, `.agents/`, or `.devin/` directories, no `postinstall` hook, and no `skills:sync` script, and records `skills: { agents: [] }` in `prisma.config.ts`. Interactive runs ask instead.
-- `--yes`
+- `--yes`: accept the default for everything you do not pass, without asking. The default is not to deploy.
 - `--force`: overwrite generated starter and Prisma files in a non-empty directory. This replaces existing Prisma config, contract, and database-client files; back up edits first. A non-empty standard `migrations` path is protected: use a new directory for a fresh starter, or continue working in the existing project with the Prisma CLI. Custom migration paths are not detected.
 - `--verbose`
 - `--json`
+
+When stdin is not a terminal, as under most agents and CI, nobody can answer a question. create-prisma then stops before it writes any files, unless `--yes`, `--json` or the options you pass leave nothing to ask. npm keeps options for itself unless they come after `--`:
+
+```bash
+npm create prisma@latest -- my-app --yes
+```
 
 Without `--force`, non-empty directories are left unchanged. Interactive runs offer to create
 an available name, choose another name, or cancel. An existing app without `prisma.config.ts`

@@ -27,6 +27,7 @@ export type CreateTelemetryFailureStage = CreateFailureStage;
 
 const expectedRejectionReasons = new Set<CreateFailureReason>([
   "invalid_input",
+  "no_terminal",
   "unsupported_node_version",
   "unsupported_package_manager_version",
   "package_manager_not_found",

@@ -15,8 +15,18 @@ import {
 Handlebars.registerHelper("eq", (left: unknown, right: unknown) => left === right);
 Handlebars.registerHelper(
   "runScriptCommand",
-  (packageManager: PackageManager | undefined, scriptName: string) =>
-    packageManager ? getRunScriptCommand(packageManager, scriptName) : "",
+  (
+    packageManager: PackageManager | undefined,
+    scriptName: string,
+    scriptArgs: string | Handlebars.HelperOptions,
+  ) =>
+    packageManager
+      ? getRunScriptCommand(
+          packageManager,
+          scriptName,
+          typeof scriptArgs === "string" ? scriptArgs : undefined,
+        )
+      : "",
 );
 Handlebars.registerHelper(
   "prismaCommand",

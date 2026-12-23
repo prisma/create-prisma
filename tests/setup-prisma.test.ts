@@ -38,7 +38,17 @@ capabilities {
 
   +postgresDriver
 }
+
+model User {
+  id Int @id
+}
+
+model Post {
+  id Int @id
+}
 `;
+const sampleModelsComment =
+  '// Sample models. To replace them, follow "Replace the sample models" in the project\'s README.md.\n';
 
 async function writeInitContract(projectDir: string, contract = initContract) {
   await mkdir(path.join(projectDir, "src/prisma"), { recursive: true });
@@ -430,12 +440,50 @@ describe("Prisma setup commands", () => {
       await writeInitContract(projectDir);
       await applicationRuntime.runPromise(init);
       expect(await readFile(path.join(projectDir, "src/prisma/contract.prisma"), "utf8")).toBe(
-        initContract.replace("+postgres18", "+postgres17"),
+        initContract
+          .replace("+postgres18", "+postgres17")
+          .replace("model User", `${sampleModelsComment}model User`),
       );
 
       await writeInitContract(projectDir, "// use prisma-8\n");
       const error = await applicationRuntime.runPromise(init.pipe(Effect.flip));
       expect(String(error)).toContain("has no PostgreSQL version in its capabilities block");
+    });
+  });
+
+  test("labels the sample models of a TypeScript contract", async () => {
+    await withTempProject(async (projectDir) => {
+      const context = await collectPrismaSetupContext(
+        { json: true, deploy: false, packageManager: "npm", authoring: "typescript" },
+        { projectDir },
+      );
+      const contractPath = path.join(projectDir, "src/prisma/contract.ts");
+      const contract = `import { defineContract } from "@prisma/orm-postgres/contract-builder";
+
+export const contract = defineContract({}, ({ field, model, type }) => {
+  const User = model('User', { fields: { id: field.column(type.Uuid()).id() } });
+  const Post = model('Post', { fields: { id: field.column(type.Uuid()).id() } });
+  return { models: { User, Post } };
+});
+`;
+      await mkdir(path.dirname(contractPath), { recursive: true });
+      await writeFile(contractPath, contract);
+      await applicationRuntime.runPromise(
+        runPrismaInit(context, projectDir).pipe(
+          Effect.provideService(CommandRunner, {
+            run: () =>
+              Effect.succeed({
+                exitCode: 0,
+                stdout: prismaSuccess("orm.init", ormInitResult),
+                stderr: "",
+              }),
+            runChecked: () => Effect.die("Expected structured Prisma execution"),
+          }),
+        ),
+      );
+      expect(await readFile(contractPath, "utf8")).toBe(
+        contract.replace("  const User", `  ${sampleModelsComment}  const User`),
+      );
     });
   });
 
