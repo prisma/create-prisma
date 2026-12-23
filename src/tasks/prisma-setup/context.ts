@@ -48,7 +48,7 @@ const promptForDatabaseProvider = Effect.fn("Prompts.databaseProvider")(function
         { value: "postgres", label: "PostgreSQL", hint: "Prisma Postgres with Composer" },
         {
           value: "mongo",
-          label: "MongoDB",
+          label: "MongoDB (Early Access)",
           hint: "Connect an existing MongoDB database",
         },
       ],
