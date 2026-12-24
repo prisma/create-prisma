@@ -107,7 +107,7 @@ without modifying the existing directory.
 
 ### Files for coding agents
 
-Besides the skills, a new app gets an `AGENTS.md`. It tells a coding agent to read the matching Prisma guide before it changes anything, and leads from what a user asks for to the page about it. The paths are in `.agents/skills`, or in the folder of the first agent you name if you leave out `agents`. When Claude is among the agents, a `CLAUDE.md` imports `AGENTS.md`. The `turborepo` template gets no `CLAUDE.md`, because Claude Code started in `apps/server` reads the root's `AGENTS.md` only without one. The next steps that create-prisma prints send agents to `AGENTS.md` too.
+Besides the skills, a new app gets an `AGENTS.md`. It tells a coding agent to read the matching Prisma guide before it changes anything, and says where the guides are. They are in `.agents/skills`, or in the folder of the first agent you name if you leave out `agents`. When Claude is among the agents, a `CLAUDE.md` imports `AGENTS.md`. The `turborepo` template gets no `CLAUDE.md`, because Claude Code started in `apps/server` reads the root's `AGENTS.md` only without one. The next steps that create-prisma prints send agents to `AGENTS.md` too.
 
 Both files are yours to edit, and create-prisma never changes one that is already there, not even with `--force`. It then leaves the file as it is and prints a warning.
 

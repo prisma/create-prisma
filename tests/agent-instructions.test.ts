@@ -120,16 +120,6 @@ describe("a new app", () => {
     expect(agents).not.toContain("{{");
   });
 
-  test("gets at most ten lines, each from a goal to one page", async () => {
-    await createApp();
-    const lines = (await readAppFile("AGENTS.md"))
-      .split("\n")
-      .filter((line) => line.startsWith("- "));
-    expect(lines.length).toBeGreaterThan(0);
-    expect(lines.length).toBeLessThanOrEqual(10);
-    for (const line of lines) expect(line.match(/`[^`]+\.md`/g)).toHaveLength(1);
-  });
-
   test.each([
     { skills: undefined, folder: ".agents/skills", claude: true },
     { skills: "claude", folder: ".claude/skills", claude: true },

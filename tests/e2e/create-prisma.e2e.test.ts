@@ -197,26 +197,14 @@ async function expectGitCommitsOnlyTheExampleEnvFile(projectDir: string) {
   expect(committed).not.toContain(".env");
 }
 
-// Apps keep these paths for good, so a page that a line newly names also goes on the list of
-// fixed page names in prisma/orm.
-async function expectAgentPagesToExist(projectDir: string) {
+async function expectAgentPageToExist(projectDir: string) {
   const agents = await readFile(path.join(projectDir, "AGENTS.md"), "utf8");
   const skillsFolder = /`(\.\w+\/skills)`/.exec(agents)?.[1];
   expect(skillsFolder).toBe(".agents/skills");
-  const lines = [...agents.matchAll(/^- .*?`([^`]+\.md)`(.*)$/gm)];
-  expect(lines.map(([, page]) => page)).toContain("README.md");
-  const missing: string[] = [];
-  for (const [, page, rest] of lines) {
-    const folder = page === "README.md" ? projectDir : path.join(projectDir, skillsFolder!);
-    const pagePath = path.join(folder, page!);
-    const content = (await pathExists(pagePath)) ? await readFile(pagePath, "utf8") : undefined;
-    if (content === undefined) missing.push(page!);
-    const searchWords = rest!.split("search it for")[1]?.matchAll(/`([^`]+)`/g) ?? [];
-    for (const [, words] of searchWords) {
-      if (!content?.includes(words!)) missing.push(`"${words}" in ${page}`);
-    }
-  }
-  expect(missing).toEqual([]);
+  const [, page, searchWords] = /`([^`]+\/SKILL\.md)`.*search it for `([^`]+)`/.exec(agents) ?? [];
+  expect(page).toBeDefined();
+  const guide = await readFile(path.join(projectDir, skillsFolder!, page!), "utf8");
+  expect(guide).toContain(searchWords!);
 }
 
 function readmeCommands(readme: string, heading: string): string[] {
@@ -679,7 +667,7 @@ describe("create-prisma e2e", () => {
       }
       await runCommand(projectDir, ["bunx", "tsc", "--noEmit"]);
       await expectGitCommitsOnlyTheExampleEnvFile(projectDir);
-      await expectAgentPagesToExist(projectDir);
+      await expectAgentPageToExist(projectDir);
 
       if (template === "next") {
         const migrationDir = await replaceSampleModels(projectDir);
@@ -702,7 +690,7 @@ describe("create-prisma e2e", () => {
   );
 
   test(
-    "a new minimal project for MongoDB has the pages its AGENTS.md names",
+    "a new minimal project for MongoDB has the page its AGENTS.md names",
     async () => {
       const rootDir = await mkdtemp(path.join(tmpdir(), "create-prisma-mongo-agents-e2e-"));
       tempRoots.push(rootDir);
@@ -716,7 +704,7 @@ describe("create-prisma e2e", () => {
         "--json",
       ]);
       expect(result).toMatchObject({ ok: true });
-      await expectAgentPagesToExist(path.join(rootDir, "app"));
+      await expectAgentPageToExist(path.join(rootDir, "app"));
     },
     TEST_TIMEOUT,
   );
