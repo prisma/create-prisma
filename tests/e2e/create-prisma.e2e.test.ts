@@ -199,14 +199,21 @@ async function expectGitToCommitTheRightFiles(projectDir: string, template: stri
   expect(committed.includes("CLAUDE.md")).toBe(template !== "turborepo");
 }
 
-async function expectAgentPageToExist(projectDir: string) {
+async function expectAgentPagesToExist(projectDir: string) {
   const agents = await readFile(path.join(projectDir, "AGENTS.md"), "utf8");
   const skillsFolder = /`(\.\w+\/skills)`/.exec(agents)?.[1];
   expect(skillsFolder).toBe(".agents/skills");
-  const [, page, searchWords] = /`([^`]+\/SKILL\.md)`.*search it for `([^`]+)`/.exec(agents) ?? [];
-  expect(page).toBeDefined();
-  const guide = await readFile(path.join(projectDir, skillsFolder!, page!), "utf8");
-  expect(guide).toContain(searchWords!);
+  const pointers = [
+    ...agents.matchAll(/`([^`]+\/SKILL\.md)`.*search it for (?:the plain text )?`([^`]+)`/g),
+  ];
+  expect(pointers.map(([, , searchWords]) => searchWords)).toEqual([
+    "Building blocks",
+    "provision(variable",
+  ]);
+  for (const [, page, searchWords] of pointers) {
+    const guide = await readFile(path.join(projectDir, skillsFolder!, page!), "utf8");
+    expect(guide).toContain(searchWords!);
+  }
 }
 
 function readmeCommands(readme: string, heading: string): string[] {
@@ -669,7 +676,7 @@ describe("create-prisma e2e", () => {
       }
       await runCommand(projectDir, ["bunx", "tsc", "--noEmit"]);
       await expectGitToCommitTheRightFiles(projectDir, template);
-      await expectAgentPageToExist(projectDir);
+      await expectAgentPagesToExist(projectDir);
 
       if (template === "next") {
         const migrationDir = await replaceSampleModels(projectDir);
@@ -706,7 +713,7 @@ describe("create-prisma e2e", () => {
         "--json",
       ]);
       expect(result).toMatchObject({ ok: true });
-      await expectAgentPageToExist(path.join(rootDir, "app"));
+      await expectAgentPagesToExist(path.join(rootDir, "app"));
     },
     TEST_TIMEOUT,
   );

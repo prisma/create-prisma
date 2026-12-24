@@ -5,5 +5,7 @@ This app uses Prisma for its data and to deploy, and Prisma has changed since yo
 
 When the user wants to add sign-in, email, jobs that run at set times, or file uploads: `prisma-composer-core-concepts/SKILL.md`; it is long, so search it for `Building blocks` and read that section.
 
+When the user wants a setting that can change without changing the code, or the app needs a key for another service: as long as the app has a `module.ts`, declare it there, and don't read it from `process.env`. A value that people change in the app itself belongs in the database instead. `prisma-composer-core-concepts/SKILL.md` says how to declare one; it is long, so search it for the plain text `provision(variable` and read that section.
+
 If you don't know which page that is, or it isn't there, start at the `SKILL.md` files in that folder, or in the skills folder of another agent in this project. The first lines of each say what it covers.
 <!-- END:prisma-agent-rules -->

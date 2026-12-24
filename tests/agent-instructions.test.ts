@@ -134,6 +134,20 @@ describe("a new app", () => {
     expect(agents).not.toContain("{{");
   });
 
+  test("is told which words lead to the guide for sign-in, and for a setting or a key", async () => {
+    await createApp();
+    const agents = await readAppFile("AGENTS.md");
+    const [signIn, setting, ...others] = agents
+      .split("\n")
+      .filter((line) => line.startsWith("When the user wants"));
+    expect(signIn).toContain("sign-in, email, jobs that run at set times, or file uploads");
+    expect(signIn).toContain("search it for `Building blocks`");
+    expect(setting).toContain("don't read it from `process.env`");
+    expect(setting).toContain("belongs in the database instead");
+    expect(setting).toContain("search it for the plain text `provision(variable`");
+    expect(others).toEqual([]);
+  });
+
   test.each([
     { skills: undefined, folder: ".agents/skills", claude: true },
     { skills: "claude", folder: ".claude/skills", claude: true },
