@@ -189,6 +189,9 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
             output: context.output,
           });
         }
+        for (const warning of agentInstructions.warnings) {
+          log.warn(warning, { output: context.output });
+        }
       }),
     ),
     Effect.tapError((error) =>
@@ -232,10 +235,7 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
     gitInitialization?.status === "skipped"
       ? [`Could not initialize Git repository: ${gitInitialization.reason}`]
       : [];
-  for (const warning of agentInstructions.warnings) {
-    warnings.push(warning);
-    yield* Effect.sync(() => log.warn(warning, { output: context.output }));
-  }
+  warnings.push(...agentInstructions.warnings);
   if (options.includeDevNextStep) {
     const bunWarning = yield* getComposerDevBunWarningEffect(projectDir, context.packageManager);
     if (bunWarning) {

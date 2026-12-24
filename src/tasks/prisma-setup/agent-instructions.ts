@@ -24,6 +24,19 @@ const writeNewFile = Effect.fn("PrismaSetup.writeNewFile")(function* (
   );
 });
 
+const provideClaudeFile = Effect.fn("PrismaSetup.provideClaudeFile")(function* (
+  projectDir: string,
+  template: CreateTemplate,
+) {
+  // Claude Code started in apps/server skips an import of the root's AGENTS.md, but reads the
+  // file by itself when there is no CLAUDE.md.
+  if (template === "turborepo") {
+    const fs = yield* FileSystem.FileSystem;
+    return !(yield* fs.readDirectory(projectDir)).includes("CLAUDE.md");
+  }
+  return yield* writeNewFile(path.join(projectDir, "CLAUDE.md"), "@AGENTS.md\n");
+});
+
 export type AgentInstructionsResult = { wroteAgentsFile: boolean; warnings: string[] };
 
 export const writeAgentInstructions = Effect.fn("PrismaSetup.writeAgentInstructions")(function* (
@@ -39,13 +52,16 @@ export const writeAgentInstructions = Effect.fn("PrismaSetup.writeAgentInstructi
   const agentsText = yield* renderTemplateTextEffect(path.join(templateRoot, "AGENTS.md.hbs"), {
     skillsFolder,
   });
-  const wroteAgentsFile = yield* writeNewFile(path.join(projectDir, "AGENTS.md"), agentsText);
-  const warnings = wroteAgentsFile ? [] : [agentsFileKept(skillsFolder)];
-  // Claude Code started in apps/server skips an import of the root's AGENTS.md, but reads the
-  // file by itself when there is no CLAUDE.md.
-  if (skillAgents.includes("claude") && template !== "turborepo") {
-    const wroteClaudeFile = yield* writeNewFile(path.join(projectDir, "CLAUDE.md"), "@AGENTS.md\n");
-    if (wroteAgentsFile && !wroteClaudeFile) warnings.push(CLAUDE_FILE_KEPT);
+  if (!(yield* writeNewFile(path.join(projectDir, "AGENTS.md"), agentsText))) {
+    return {
+      wroteAgentsFile: false,
+      warnings: [agentsFileKept(skillsFolder)],
+    } satisfies AgentInstructionsResult;
   }
-  return { wroteAgentsFile, warnings } satisfies AgentInstructionsResult;
+  const keptClaudeFile =
+    skillAgents.includes("claude") && !(yield* provideClaudeFile(projectDir, template));
+  return {
+    wroteAgentsFile: true,
+    warnings: keptClaudeFile ? [CLAUDE_FILE_KEPT] : [],
+  } satisfies AgentInstructionsResult;
 });

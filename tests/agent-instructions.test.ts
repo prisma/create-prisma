@@ -90,6 +90,20 @@ function runCreate(input: CreateCommandInput, run: typeof respond) {
   );
 }
 
+async function captureOutput(run: () => Promise<unknown>) {
+  let printed = "";
+  const write = spyOn(process.stdout, "write").mockImplementation((chunk) => {
+    printed += String(chunk);
+    return true;
+  });
+  try {
+    await run();
+  } finally {
+    write.mockRestore();
+  }
+  return printed;
+}
+
 async function createApp(input: CreateCommandInput = {}, run = respond) {
   const result = await runCreate(input, run);
   if (!result.ok || !("nextSteps" in result)) throw new Error(JSON.stringify(result));
@@ -148,7 +162,7 @@ test("the monorepo gets AGENTS.md at its root and no CLAUDE.md", async () => {
   expect(await readAppFile("AGENTS.md")).toContain(BEGIN);
   expect(existsSync(appFile("CLAUDE.md"))).toBe(false);
   expect(warnings.join("\n")).not.toContain("CLAUDE.md");
-  expect(nextSteps[1]).toEqual(readStep("Read my-app/AGENTS.md"));
+  expect(nextSteps[0]).toEqual(readStep("Read my-app/AGENTS.md"));
 });
 
 test("an interrupted run leaves neither file, and a rerun writes them for its own agents", async () => {
@@ -163,7 +177,7 @@ test("an interrupted run leaves neither file, and a rerun writes them for its ow
 
   const { nextSteps, warnings } = await createApp({ force: true, skills: "cursor" });
   expect(await readAppFile("AGENTS.md")).toContain(".cursor/skills");
-  expect(nextSteps[1]).toEqual(readStep("Read my-app/AGENTS.md"));
+  expect(nextSteps[0]).toEqual(readStep("Read my-app/AGENTS.md"));
   expect(warnings.join("\n")).not.toContain("AGENTS.md");
 });
 
@@ -181,12 +195,12 @@ test("both files are there when Git takes the first commit's files", async () =>
 
 describe("the next steps", () => {
   test.each(["postgres", "mongo"] as const)(
-    "send agents to AGENTS.md directly after cd for %s",
+    "send agents to AGENTS.md before cd for %s",
     async (provider) => {
       const { nextSteps } = await createApp({ provider });
       expect(nextSteps.slice(0, 2)).toEqual([
-        { command: "cd my-app", description: "Enter your new project directory." },
         readStep("Read my-app/AGENTS.md"),
+        { command: "cd my-app", description: "Enter your new project directory." },
       ]);
     },
   );
@@ -199,21 +213,8 @@ describe("the next steps", () => {
   });
 
   test("print the same step as text", async () => {
-    let printed = "";
-    const write = spyOn(process.stdout, "write").mockImplementation((chunk) => {
-      printed += String(chunk);
-      return true;
-    });
-    try {
-      await createApp({ yes: true });
-    } finally {
-      write.mockRestore();
-    }
-    expect(printed.indexOf("cd my-app")).toBeGreaterThan(-1);
-    expect(printed.indexOf("Read my-app/AGENTS.md")).toBeGreaterThan(printed.indexOf("cd my-app"));
-    expect(printed.indexOf("bun run dev:composer")).toBeGreaterThan(
-      printed.indexOf("Read my-app/AGENTS.md"),
-    );
+    const printed = await captureOutput(() => createApp({ yes: true }));
+    expect(printed).toMatch(/Read my-app\/AGENTS\.md[^]*cd my-app[^]*bun run dev:composer/);
   });
 });
 
@@ -228,7 +229,7 @@ describe("--force in a folder with files", () => {
     const { nextSteps, warnings } = await createApp({ force: true });
     expect(Buffer.compare(await readFile(appFile("AGENTS.md")), utf16)).toBe(0);
     expect(warnings).toContainEqual(agentsKept);
-    expect(warnings).not.toContainEqual(claudeKept);
+    expect(existsSync(appFile("CLAUDE.md"))).toBe(false);
     expect(JSON.stringify(nextSteps)).not.toContain("AGENTS.md");
   });
 
@@ -238,20 +239,25 @@ describe("--force in a folder with files", () => {
     expect(warnings).toContainEqual(expect.stringContaining(".cursor/skills"));
   });
 
-  test.each([
-    { template: "minimal", warns: true },
-    { template: "turborepo", warns: false },
-  ] as const)(
-    "writes AGENTS.md beside a CLAUDE.md that is there in $template, with a warning: $warns",
-    async ({ template, warns }) => {
+  test("prints the warning also when the deployment fails", async () => {
+    await writeAppFiles({ "AGENTS.md": "Mine\n" });
+    const printed = await captureOutput(async () => {
+      const result = await runCreate({ yes: true, force: true, deploy: true }, respond);
+      expect(result).toMatchObject({ ok: false, error: { stage: "authenticate" } });
+    });
+    expect(printed).toMatch(/AGENTS\.md was already there[^]*Deploy failed/);
+  });
+
+  test.each(["minimal", "turborepo"] as const)(
+    "writes AGENTS.md beside a CLAUDE.md that is there in %s, with a warning",
+    async (template) => {
       await writeAppFiles({ "CLAUDE.md": "Mine\n" });
       const { nextSteps, warnings } = await createApp({ force: true, template });
       expect(await readAppFile("CLAUDE.md")).toBe("Mine\n");
       expect(await readAppFile("AGENTS.md")).toContain(BEGIN);
-      expect(warnings.some((warning) => warning.startsWith("CLAUDE.md"))).toBe(warns);
-      if (warns) expect(warnings).toContainEqual(claudeKept);
+      expect(warnings).toContainEqual(claudeKept);
       expect(warnings).not.toContainEqual(agentsKept);
-      expect(nextSteps[1]).toEqual(readStep("Read my-app/AGENTS.md"));
+      expect(nextSteps[0]).toEqual(readStep("Read my-app/AGENTS.md"));
     },
   );
 
@@ -262,20 +268,28 @@ describe("--force in a folder with files", () => {
     expect(warnings).not.toContainEqual(claudeKept);
   });
 
-  test.each(["AGENTS.md", "CLAUDE.md"])("leaves a folder named %s alone", async (name) => {
-    await mkdir(appFile(name), { recursive: true });
-    const { warnings } = await createApp({ force: true });
-    expect(await readdir(appFile(name))).toEqual([]);
-    expect(warnings).toContainEqual(expect.stringContaining(`${name} was already there`));
-  });
+  describe.each([
+    { name: "AGENTS.md", template: "minimal" },
+    { name: "CLAUDE.md", template: "minimal" },
+    { name: "CLAUDE.md", template: "turborepo" },
+  ] as const)("in $template with something else named $name", ({ name, template }) => {
+    test("leaves a folder alone", async () => {
+      await mkdir(appFile(name), { recursive: true });
+      const { warnings } = await createApp({ force: true, template });
+      expect(await readdir(appFile(name))).toEqual([]);
+      expect(warnings).toContainEqual(expect.stringContaining(`${name} was already there`));
+      if (name === "AGENTS.md") expect(existsSync(appFile("CLAUDE.md"))).toBe(false);
+    });
 
-  test.each(["AGENTS.md", "CLAUDE.md"])("leaves a broken link named %s alone", async (name) => {
-    await mkdir(path.join(rootDir, "my-app"));
-    await symlink("../elsewhere.md", appFile(name));
-    const { warnings } = await createApp({ force: true });
-    expect(await readlink(appFile(name))).toBe("../elsewhere.md");
-    expect(existsSync(path.join(rootDir, "elsewhere.md"))).toBe(false);
-    expect(warnings).toContainEqual(expect.stringContaining(`${name} was already there`));
+    test("leaves a broken link alone", async () => {
+      await mkdir(path.join(rootDir, "my-app"));
+      await symlink("../elsewhere.md", appFile(name));
+      const { warnings } = await createApp({ force: true, template });
+      expect(await readlink(appFile(name))).toBe("../elsewhere.md");
+      expect(existsSync(path.join(rootDir, "elsewhere.md"))).toBe(false);
+      expect(warnings).toContainEqual(expect.stringContaining(`${name} was already there`));
+      if (name === "AGENTS.md") expect(existsSync(appFile("CLAUDE.md"))).toBe(false);
+    });
   });
 
   test("with --skills none touches neither file and says nothing about them", async () => {

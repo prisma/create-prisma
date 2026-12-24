@@ -188,13 +188,15 @@ async function verifyBuiltServer(
   return body;
 }
 
-async function expectGitCommitsOnlyTheExampleEnvFile(projectDir: string) {
+async function expectGitToCommitTheRightFiles(projectDir: string, template: string) {
   await runCommand(projectDir, ["git", "init"]);
   await writeFile(path.join(projectDir, ".env"), "DATABASE_URL=secret\n");
   await runCommand(projectDir, ["git", "add", "--all"]);
   const committed = (await runCommand(projectDir, ["git", "ls-files"])).split(/\r?\n/);
   expect(committed).toContain(".env.example");
   expect(committed).not.toContain(".env");
+  expect(committed).toContain("AGENTS.md");
+  expect(committed.includes("CLAUDE.md")).toBe(template !== "turborepo");
 }
 
 async function expectAgentPageToExist(projectDir: string) {
@@ -553,12 +555,12 @@ describe("create-prisma e2e", () => {
         deployment: null,
         nextSteps: [
           {
-            command: `cd ${appName}`,
-            description: "Enter your new project directory.",
-          },
-          {
             command: `Read ${appName}/AGENTS.md`,
             description: expect.stringContaining("coding agents"),
+          },
+          {
+            command: `cd ${appName}`,
+            description: "Enter your new project directory.",
           },
           {
             command: "bun run dev:composer",
@@ -666,7 +668,7 @@ describe("create-prisma e2e", () => {
         if (scripts[check]) await runCommand(projectDir, ["bun", "run", check]);
       }
       await runCommand(projectDir, ["bunx", "tsc", "--noEmit"]);
-      await expectGitCommitsOnlyTheExampleEnvFile(projectDir);
+      await expectGitToCommitTheRightFiles(projectDir, template);
       await expectAgentPageToExist(projectDir);
 
       if (template === "next") {
