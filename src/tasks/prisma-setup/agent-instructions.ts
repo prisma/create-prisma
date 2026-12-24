@@ -34,23 +34,18 @@ export const writeAgentInstructions = Effect.fn("PrismaSetup.writeAgentInstructi
   if (skillAgents.length === 0) {
     return { wroteAgentsFile: false, warnings: [] } satisfies AgentInstructionsResult;
   }
-  const fs = yield* FileSystem.FileSystem;
   const skillsFolder = getSkillsFolder(skillAgents);
   const templateRoot = yield* resolveTemplatesDirEffect("templates/create/_agents");
   const agentsText = yield* renderTemplateTextEffect(path.join(templateRoot, "AGENTS.md.hbs"), {
     skillsFolder,
   });
-  const claudePath = path.join(projectDir, "CLAUDE.md");
   const wroteAgentsFile = yield* writeNewFile(path.join(projectDir, "AGENTS.md"), agentsText);
   const warnings = wroteAgentsFile ? [] : [agentsFileKept(skillsFolder)];
-  if (skillAgents.includes("claude")) {
-    // Claude Code started in apps/server skips an import of the root's AGENTS.md, but reads the
-    // file by itself when there is no CLAUDE.md.
-    const keptClaudeFile =
-      template === "turborepo"
-        ? yield* fs.exists(claudePath)
-        : !(yield* writeNewFile(claudePath, "@AGENTS.md\n"));
-    if (keptClaudeFile && wroteAgentsFile) warnings.push(CLAUDE_FILE_KEPT);
+  // Claude Code started in apps/server skips an import of the root's AGENTS.md, but reads the
+  // file by itself when there is no CLAUDE.md.
+  if (skillAgents.includes("claude") && template !== "turborepo") {
+    const wroteClaudeFile = yield* writeNewFile(path.join(projectDir, "CLAUDE.md"), "@AGENTS.md\n");
+    if (wroteAgentsFile && !wroteClaudeFile) warnings.push(CLAUDE_FILE_KEPT);
   }
   return { wroteAgentsFile, warnings } satisfies AgentInstructionsResult;
 });

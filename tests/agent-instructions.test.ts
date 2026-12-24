@@ -77,8 +77,8 @@ afterEach(async () => {
   await rm(rootDir, { recursive: true, force: true });
 });
 
-async function createApp(input: CreateCommandInput = {}) {
-  const result = await applicationRuntime.runPromise(
+function runCreate(input: CreateCommandInput, run: typeof respond) {
+  return applicationRuntime.runPromise(
     runCreateCommandEffect({
       name: "my-app",
       template: "minimal",
@@ -86,8 +86,12 @@ async function createApp(input: CreateCommandInput = {}) {
       deploy: false,
       ...(input.yes ? {} : { json: true }),
       ...input,
-    }).pipe(Effect.provideService(CommandRunner, { run: respond, runChecked: respond })),
+    }).pipe(Effect.provideService(CommandRunner, { run, runChecked: run })),
   );
+}
+
+async function createApp(input: CreateCommandInput = {}, run = respond) {
+  const result = await runCreate(input, run);
   if (!result.ok || !("nextSteps" in result)) throw new Error(JSON.stringify(result));
   return result;
 }
@@ -157,6 +161,34 @@ test("the monorepo gets AGENTS.md at its root and no CLAUDE.md", async () => {
   expect(nextSteps[1]).toEqual(readStep("Read my-app/AGENTS.md"));
 });
 
+test("an interrupted run leaves neither file, and a rerun writes them for its own agents", async () => {
+  const failOnEmit = (spec: CommandSpec) =>
+    spec.args.includes("emit")
+      ? Effect.succeed({ exitCode: 1, stdout: "", stderr: "Could not emit" })
+      : respond(spec);
+  const interrupted = await runCreate({}, failOnEmit);
+  expect(interrupted).toMatchObject({ ok: false, error: { stage: "emit_contract" } });
+  expect(existsSync(appFile("AGENTS.md"))).toBe(false);
+  expect(existsSync(appFile("CLAUDE.md"))).toBe(false);
+
+  const { nextSteps, warnings } = await createApp({ force: true, skills: "cursor" });
+  expect(await readAppFile("AGENTS.md")).toContain(".cursor/skills");
+  expect(nextSteps[1]).toEqual(readStep("Read my-app/AGENTS.md"));
+  expect(warnings.join("\n")).not.toContain("AGENTS.md");
+});
+
+test("both files are there when Git takes the first commit's files", async () => {
+  let added: string[] = [];
+  await createApp({}, (spec) => {
+    if (spec.command !== "git") return respond(spec);
+    return Effect.promise(async () => {
+      if (spec.args[0] === "add") added = await readdir(spec.cwd);
+      return { exitCode: 0, stdout: "", stderr: "" };
+    });
+  });
+  expect(added).toEqual(expect.arrayContaining(["AGENTS.md", "CLAUDE.md"]));
+});
+
 describe("the next steps", () => {
   test.each(["postgres", "mongo"] as const)(
     "send agents to AGENTS.md directly after cd for %s",
@@ -216,14 +248,18 @@ describe("--force in a folder with files", () => {
     expect(warnings).toContainEqual(expect.stringContaining(".cursor/skills"));
   });
 
-  test.each(["minimal", "turborepo"] as const)(
-    "writes AGENTS.md beside a CLAUDE.md that is there in the %s template, and warns",
-    async (template) => {
+  test.each([
+    { template: "minimal", warns: true },
+    { template: "turborepo", warns: false },
+  ] as const)(
+    "writes AGENTS.md beside a CLAUDE.md that is there in $template, with a warning: $warns",
+    async ({ template, warns }) => {
       await writeAppFiles({ "CLAUDE.md": "Mine\n" });
       const { nextSteps, warnings } = await createApp({ force: true, template });
       expect(await readAppFile("CLAUDE.md")).toBe("Mine\n");
       expect(await readAppFile("AGENTS.md")).toContain(BEGIN);
-      expect(warnings).toContainEqual(claudeKept);
+      expect(warnings.some((warning) => warning.startsWith("CLAUDE.md"))).toBe(warns);
+      if (warns) expect(warnings).toContainEqual(claudeKept);
       expect(warnings).not.toContainEqual(agentsKept);
       expect(nextSteps[1]).toEqual(readStep("Read my-app/AGENTS.md"));
     },

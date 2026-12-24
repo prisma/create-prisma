@@ -130,11 +130,6 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
         if (context.databaseProvider === "mongo") yield* ensureMongoEnvironment(projectDir);
         yield* ensureGitignoreEntry(projectDir, "/.alchemy");
         yield* ensureGitignoreEntry(projectDir, "/.prisma-composer");
-        agentInstructions = yield* writeAgentInstructions(
-          projectDir,
-          template,
-          context.skillAgents,
-        );
       }),
       "configure_project",
       "project_configuration_failed",
@@ -164,6 +159,12 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
         "migration_plan_failed",
       );
     }
+
+    agentInstructions = yield* atCreateStage(
+      writeAgentInstructions(projectDir, template, context.skillAgents),
+      "configure_project",
+      "project_configuration_failed",
+    );
 
     if (options.initializeGit) {
       yield* Effect.sync(() => progress?.message("Initializing Git repository..."));
