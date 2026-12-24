@@ -92,19 +92,26 @@ const templateOutputPath = (relativePath: string) => {
     : renderedPath;
 };
 
-const renderTemplateContentEffect = Effect.fn("Templates.renderContent")(function* <TContext>(
+export const renderTemplateTextEffect = Effect.fn("Templates.renderText")(function* <TContext>(
   templateFilePath: string,
   context: TContext,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const templateContent = yield* fs.readFileString(templateFilePath);
-  const outputContent = yield* Effect.try({
+  return yield* Effect.try({
     try: () =>
       templateFilePath.endsWith(".hbs")
         ? Handlebars.compile<TContext>(templateContent, { noEscape: true, strict: true })(context)
         : templateContent,
     catch: (cause) => new Error(`Could not render ${templateFilePath}`, { cause }),
   });
+});
+
+const renderTemplateContentEffect = Effect.fn("Templates.renderContent")(function* <TContext>(
+  templateFilePath: string,
+  context: TContext,
+) {
+  const outputContent = yield* renderTemplateTextEffect(templateFilePath, context);
   if (templateFilePath.endsWith(".hbs") && outputContent.trim().length === 0) return undefined;
   return ensureTrailingNewline(outputContent);
 });

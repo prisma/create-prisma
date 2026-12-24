@@ -1,0 +1,18 @@
+<!-- BEGIN:prisma-agent-rules -->
+# Prisma: read the guide first
+
+This app uses Prisma for its data and to deploy, and Prisma has changed since your training data. The guides for the version installed here are in `{{skillsFolder}}`, relative to this file. Before you change anything, read the page for what the user wants, and before that the `SKILL.md` of the same skill: it holds what applies to every task, such as never to reset a database.
+
+When the user wants to:
+
+- store something new, such as another field, model or relation: `prisma-8/references/contract.md`
+- change, convert, move or remove data that is already stored, or a feature that stored some: `prisma-8/references/migrations.md`; search it for `Data changes`, `Type changes` or `data-loss questions`
+- show, search, count or save data: `prisma-8/references/queries.md`
+- put the app or a change online: `README.md`, beside this file and not in that folder, on deploying and on changing the contract
+- let people sign in, send email, run something at set times or keep uploaded files: `prisma-composer-core-concepts/SKILL.md`; search it for `Building blocks`
+- bring together branches that both changed the database: `prisma-8/references/migration-review.md`
+- fix an error from a query, the database or a migration, also when it stops a deploy: `prisma-8/references/debug.md`
+- move to a newer Prisma: `prisma-8/references/upgrade-app.md`
+
+If you don't know which page that is, or it isn't there, start at the `SKILL.md` files in that folder, or in the skills folder of another agent in this project. Each says what it covers.
+<!-- END:prisma-agent-rules -->

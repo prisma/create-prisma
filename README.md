@@ -86,7 +86,7 @@ PostgreSQL and MongoDB are supported with PSL or TypeScript contract authoring. 
 - `--deploy` / `--no-deploy`
 - `--workspace <id-or-name>`
 - `--region <id>`: region of the Prisma project the deploy creates (default: `us-east-1`)
-- `--skills <agents>|none`: agents to install skill files for, comma-separated from `claude`, `cursor`, `agents`, `devin` (default: all). `--skills none` writes no `.claude/`, `.cursor/`, `.agents/`, or `.devin/` directories, no `postinstall` hook, and no `skills:sync` script, and records `skills: { agents: [] }` in `prisma.config.ts`. Interactive runs ask instead.
+- `--skills <agents>|none`: agents to install skill files for, comma-separated from `claude`, `cursor`, `agents`, `devin` (default: all). `--skills none` writes no `.claude/`, `.cursor/`, `.agents/`, or `.devin/` directories, no `postinstall` hook, and no `skills:sync` script, no `AGENTS.md` and no `CLAUDE.md`, and records `skills: { agents: [] }` in `prisma.config.ts`. Interactive runs ask instead. See [Files for coding agents](#files-for-coding-agents).
 - `--yes`: accept the default for everything you do not pass, without asking. The default is not to deploy, except with `--json`.
 - `--force`: overwrite generated starter and Prisma files in a non-empty directory. This replaces existing Prisma config, contract, and database-client files; back up edits first. A non-empty standard `migrations` path is protected: use a new directory for a fresh starter, or continue working in the existing project with the Prisma CLI. Custom migration paths are not detected.
 - `--verbose`
@@ -104,6 +104,12 @@ also offers to add Prisma through the official `prisma orm init` command. This r
 only, not starter generation or deployment; Prisma's own overwrite-consent prompts remain active.
 The default project name skips occupied paths. `--yes`, `--json` and non-TTY collisions still fail
 without modifying the existing directory.
+
+### Files for coding agents
+
+Besides the skills, a new app gets an `AGENTS.md`. It tells a coding agent to read the matching Prisma guide before it changes anything, and leads from what a user asks for to the page about it. The paths are in `.agents/skills`, or in the folder of the first agent you name if you leave out `agents`. When Claude is among the agents, a `CLAUDE.md` imports `AGENTS.md`. The next steps that create-prisma prints send agents there too.
+
+Both files are yours to edit, and create-prisma changes them again only if you rerun it with `--force`. It then replaces the text between `<!-- BEGIN:prisma-agent-rules -->` and `<!-- END:prisma-agent-rules -->` in `AGENTS.md`, or removes it with `--skills none`, and keeps everything else. It leaves an existing `CLAUDE.md` alone, and warns if that file does not import `AGENTS.md`.
 
 ### JSON output for agents and automation
 

@@ -1,5 +1,6 @@
 import { cancel, intro, log, note, outro, spinner } from "@clack/prompts";
 import { Cause, Clock, Effect, Exit, Option, Ref } from "effect";
+import path from "node:path";
 
 import { CreateCancellationError, CreateFailure } from "../create-outcome";
 import {
@@ -126,15 +127,21 @@ const executeCreateContext = Effect.fn("Create.execute")(function* (
       ? `Used --force in non-empty directory ${formatPathForDisplay(context.targetDirectory)}.`
       : undefined;
   if (forceWarning) yield* Effect.sync(() => log.warn(forceWarning, { output }));
-  const nextSteps: CreateNextStep[] =
-    formatPathForDisplay(context.targetDirectory) === "."
-      ? []
-      : [
-          {
-            command: `cd ${formatPathForDisplay(context.targetDirectory)}`,
-            description: "Enter your new project directory.",
-          },
-        ];
+  const displayPath = formatPathForDisplay(context.targetDirectory);
+  const nextSteps: CreateNextStep[] = [];
+  if (displayPath !== ".") {
+    nextSteps.push({
+      command: `cd ${displayPath}`,
+      description: "Enter your new project directory.",
+    });
+  }
+  if (context.prismaSetupContext.skillAgents.length > 0) {
+    nextSteps.push({
+      command: `Read ${path.join(displayPath, "AGENTS.md")}`,
+      description:
+        "For coding agents: do this before you change the app. It says where the Prisma guides are.",
+    });
+  }
 
   const setup = yield* executePrismaSetupContextEffect(context.prismaSetupContext, {
     prependNextSteps: nextSteps,
