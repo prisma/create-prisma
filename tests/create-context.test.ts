@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { Effect } from "effect";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -25,12 +25,15 @@ const select = mock(async (options: { message?: string; options?: { value: strin
 });
 const warn = mock(() => {});
 const note = mock(() => {});
+const { cancel: showCancel } = clack;
+const cancel = mock((...args: Parameters<typeof showCancel>) => showCancel(...args));
 
 mock.module("@clack/prompts", () => ({
   ...clack,
   text,
   select,
   note,
+  cancel,
   log: { ...clack.log, warn },
 }));
 
@@ -50,6 +53,7 @@ beforeEach(async () => {
   select.mockClear();
   warn.mockClear();
   note.mockClear();
+  cancel.mockClear();
 });
 
 afterEach(async () => {
@@ -80,6 +84,47 @@ const interactiveInput = {
   skills: "none",
   deploy: false,
 } satisfies CreateCommandInput;
+
+describe("without a terminal", () => {
+  beforeEach(() => {
+    Object.defineProperty(process.stdin, "isTTY", { configurable: true, value: undefined });
+  });
+
+  test.each(["name", "template", "provider", "authoring", "packageManager", "skills", "deploy"])(
+    "stops before writing files when %s is left to ask",
+    async (missing) => {
+      const { [missing]: _omitted, ...input }: Record<string, unknown> = {
+        ...interactiveInput,
+        name: "shop",
+      };
+      const result = await applicationRuntime.runPromise(
+        runCreateCommandEffect(input).pipe(
+          Effect.provideService(CommandRunner, {
+            run: () => Effect.die("No command may run"),
+            runChecked: () => Effect.die("No command may run"),
+          }),
+        ),
+      );
+      const message = expect.stringContaining("`npm create prisma@latest -- my-app --yes`");
+      expect(result).toMatchObject({ ok: false, error: { stage: "collect_context", message } });
+      expect(cancel.mock.calls.map(([shown]) => shown)).toEqual([message]);
+      expect(text).not.toHaveBeenCalled();
+      expect(select).not.toHaveBeenCalled();
+      expect(await readdir(rootDir)).toEqual([]);
+    },
+  );
+
+  test.each([
+    ["every option", interactiveInput],
+    ["--yes", { yes: true }],
+    ["--yes and --no-deploy", { yes: true, deploy: false }],
+  ])("still collects the context with %s", async (_case, input) => {
+    const context = await applicationRuntime.runPromise(
+      collectCreateContext({ ...input, name: "shop" }),
+    );
+    expect(context.targetDirectory).toBe(path.join(rootDir, "shop"));
+  });
+});
 
 describe("non-empty target directory", () => {
   test("points an existing app at orm init instead of --force", async () => {

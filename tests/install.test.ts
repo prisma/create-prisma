@@ -445,6 +445,24 @@ describe("Composer package-manager commands", () => {
     expect(getComposerScriptMap("bun")["composer:destroy"]).toBeUndefined();
   });
 
+  test.each([...packageManagers])(
+    "ends dev:composer and deploy in the prisma command under %s, so it receives their flags",
+    (packageManager) => {
+      const scripts = getComposerScriptMap(packageManager);
+      expect(scripts["dev:composer"]).toBe(`${packageManager} run build && prisma dev`);
+      expect(scripts.deploy).toBe(`${packageManager} run build && prisma deploy`);
+    },
+  );
+
+  test.each([
+    ["npm", "npm run dev:composer -- --detach"],
+    ["pnpm", "pnpm run dev:composer --detach"],
+    ["yarn", "yarn run dev:composer --detach"],
+    ["bun", "bun run dev:composer --detach"],
+  ] as const)("passes a flag to a script the way %s expects", (packageManager, command) => {
+    expect(getRunScriptCommand(packageManager, "dev:composer", "--detach")).toBe(command);
+  });
+
   test("keeps installs package-manager native", () => {
     for (const packageManager of packageManagers) {
       expect(getInstallArgs(packageManager)).toEqual({

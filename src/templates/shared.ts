@@ -15,13 +15,26 @@ import {
 Handlebars.registerHelper("eq", (left: unknown, right: unknown) => left === right);
 Handlebars.registerHelper(
   "runScriptCommand",
-  (packageManager: PackageManager | undefined, scriptName: string) =>
-    packageManager ? getRunScriptCommand(packageManager, scriptName) : "",
+  (
+    packageManager: PackageManager | undefined,
+    scriptName: string,
+    scriptArgs: string | Handlebars.HelperOptions,
+  ) =>
+    packageManager
+      ? getRunScriptCommand(
+          packageManager,
+          scriptName,
+          typeof scriptArgs === "string" ? scriptArgs : undefined,
+        )
+      : "",
 );
+const localCommand = (packageManager: PackageManager | undefined, binary: string, args: string) =>
+  packageManager ? getLocalPackageBinaryCommand(packageManager, binary, args.split(" ")) : "";
+Handlebars.registerHelper("localCommand", localCommand);
 Handlebars.registerHelper(
   "prismaCommand",
   (packageManager: PackageManager | undefined, args: string) =>
-    packageManager ? getLocalPackageBinaryCommand(packageManager, "prisma", args.split(" ")) : "",
+    localCommand(packageManager, "prisma", args),
 );
 Handlebars.registerHelper(
   "runtimeScript",

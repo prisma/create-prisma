@@ -79,7 +79,10 @@ export const createPrismaCommand = Command.make(
       "force",
       "Overwrite generated starter and Prisma files; refuses a non-empty migrations path",
     ),
-    yes: optionalBoolean("yes", "Skip prompts and accept default choices"),
+    yes: optionalBoolean(
+      "yes",
+      "Accept the default for everything you do not pass, without asking (the default is not to deploy, except with --json)",
+    ),
     verbose: optionalBoolean("verbose", "Show verbose command output during setup"),
     json: optionalBoolean(
       "json",

@@ -51,6 +51,24 @@ export const ensureComposerTypeScriptOptions = Effect.fn(
   yield* fs.writeFileString(tsconfigPath, updated);
 });
 
+const SAMPLE_MODELS_COMMENT =
+  '// Sample models. To replace them, follow "Replace the sample models" in the project\'s README.md.';
+
+export const labelSampleModels = Effect.fn("PrismaSetup.labelSampleModels")(function* (
+  contractPath: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const contract = yield* fs.readFileString(contractPath);
+  const labeled = contract.replace(
+    /^([ \t]*)(?:model\s+\w+\s*\{|const\s+\w+\s*=\s*model\()/m,
+    (firstModel, indent: string) => `${indent}${SAMPLE_MODELS_COMMENT}\n${firstModel}`,
+  );
+  if (labeled === contract) {
+    return yield* Effect.fail(new Error(`${contractPath} has no sample models.`));
+  }
+  yield* fs.writeFileString(contractPath, labeled);
+});
+
 export const setContractPostgresVersion = Effect.fn("PrismaSetup.setContractPostgresVersion")(
   function* (contractPath: string, version: number) {
     const fs = yield* FileSystem.FileSystem;

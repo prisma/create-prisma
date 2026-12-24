@@ -19,6 +19,7 @@ import { runCreateCommand } from "../../src/commands/create";
 import { dependencyVersionMap } from "../../src/constants/dependencies";
 import type { CreateCommandResult } from "../../src/result";
 import { scaffoldCreateTemplate } from "../../src/templates/render-create-template";
+import { createTemplates } from "../../src/types";
 import { writeCreateTemplateDependencies, writePrismaDependencies } from "../../src/tasks/install";
 
 // `bun test` sets NODE_ENV=test; a Vite build under it emits development JSX
@@ -47,6 +48,10 @@ async function pathExists(filePath: string) {
   } catch {
     return false;
   }
+}
+
+async function readJson<T>(filePath: string) {
+  return JSON.parse(await readFile(filePath, "utf8")) as T;
 }
 
 async function runCommand(projectDir: string, args: string[]) {
@@ -181,6 +186,51 @@ async function verifyBuiltServer(
     });
   }
   return body;
+}
+
+async function expectGitCommitsOnlyTheExampleEnvFile(projectDir: string) {
+  await runCommand(projectDir, ["git", "init"]);
+  await writeFile(path.join(projectDir, ".env"), "DATABASE_URL=secret\n");
+  await runCommand(projectDir, ["git", "add", "--all"]);
+  const committed = (await runCommand(projectDir, ["git", "ls-files"])).split(/\r?\n/);
+  expect(committed).toContain(".env.example");
+  expect(committed).not.toContain(".env");
+}
+
+function readmeCommands(readme: string, heading: string): string[] {
+  const section = readme.split(`### ${heading}\n`)[1]?.split(/^#{2,3} /m)[0] ?? "";
+  return [...section.matchAll(/^ *```bash\n([^]*?)^ *```$/gm)].flatMap((block) =>
+    block[1]!
+      .trim()
+      .split("\n")
+      .map((line) => line.trim()),
+  );
+}
+
+async function replaceSampleModels(projectDir: string) {
+  const contractPath = path.join(projectDir, "src/prisma/contract.prisma");
+  const contract = await readFile(contractPath, "utf8");
+  const sectionNamedInContract = /^\/\/ Sample models\..* follow "([^"]+)"/m.exec(contract)?.[1];
+  expect(sectionNamedInContract).toBeDefined();
+  const readme = await readFile(path.join(projectDir, "README.md"), "utf8");
+  const [emit, plan, setRef, startFresh, ...rest] = readmeCommands(readme, sectionNamedInContract!);
+  expect(startFresh).toBe("bun run dev:composer --fresh");
+  expect(rest).toEqual([]);
+
+  const [beforeSamples] = contract.split("// Sample models.");
+  await writeFile(contractPath, `${beforeSamples}model Book {\n  id Int @id\n  title String\n}\n`);
+  const migrationsDir = path.join(projectDir, "migrations");
+  await rm(migrationsDir, { recursive: true });
+
+  await runCommand(projectDir, emit!.split(" "));
+  await runCommand(projectDir, plan!.split(" "));
+  const migrations = (await readdir(path.join(migrationsDir, "app"))).filter((name) =>
+    name.endsWith("_init"),
+  );
+  expect(migrations).toHaveLength(1);
+  const migrationDir = `migrations/app/${migrations[0]}`;
+  await runCommand(projectDir, setRef!.replace("<migration-directory>", migrationDir).split(" "));
+  return path.join(projectDir, migrationDir);
 }
 
 async function expectSeededUsersJson(response: Response) {
@@ -534,7 +584,7 @@ describe("create-prisma e2e", () => {
       ).toBe(true);
       expect(packageJson.devDependencies.prisma).toBe(dependencyVersionMap.prisma);
       expect(packageJson.scripts.postinstall).toBe("prisma skills sync || exit 0");
-      expect(packageJson.scripts.deploy).toContain("bun run composer:deploy");
+      expect(packageJson.scripts.deploy).toBe("bun run build && prisma deploy");
       expect(packageJson.overrides.effect).toBe(dependencyVersionMap.effect);
       expect(moduleSource).toContain("postgres({");
       expect(dbSource).toContain("service.load().database.client");
@@ -574,6 +624,52 @@ describe("create-prisma e2e", () => {
         const html = await response.text();
         for (const name of ["Alice", "Bob", "Carol"]) expect(html).toContain(name);
       });
+    },
+    TEST_TIMEOUT,
+  );
+
+  test.each([...createTemplates])(
+    "a new %s project passes its own checks",
+    async (template) => {
+      const rootDir = await mkdtemp(path.join(tmpdir(), "create-prisma-clean-e2e-"));
+      tempRoots.push(rootDir);
+      const { result } = await runCreatePrismaJson(rootDir, [
+        "app",
+        "--template",
+        template,
+        "--package-manager",
+        "bun",
+        "--no-deploy",
+        "--json",
+      ]);
+      expect(result).toMatchObject({ ok: true });
+
+      const projectDir = path.join(rootDir, "app");
+      const { scripts } = await readJson<{ scripts: Record<string, string> }>(
+        path.join(projectDir, "package.json"),
+      );
+      for (const check of ["lint", "check", "typecheck"]) {
+        if (scripts[check]) await runCommand(projectDir, ["bun", "run", check]);
+      }
+      await runCommand(projectDir, ["bunx", "tsc", "--noEmit"]);
+      await expectGitCommitsOnlyTheExampleEnvFile(projectDir);
+
+      if (template === "next") {
+        const migrationDir = await replaceSampleModels(projectDir);
+        const operations = await readJson<{ label: string }[]>(path.join(migrationDir, "ops.json"));
+        expect(operations.map(({ label }) => label)).toEqual([
+          'Create schema "public"',
+          'Create table "Book"',
+        ]);
+        const migration = await readJson<{ from: string | null; to: string }>(
+          path.join(migrationDir, "migration.json"),
+        );
+        expect(migration.from).toBeNull();
+        const production = await readJson<{ hash: string }>(
+          path.join(projectDir, "migrations/app/refs/production.json"),
+        );
+        expect(production.hash).toBe(migration.to);
+      }
     },
     TEST_TIMEOUT,
   );

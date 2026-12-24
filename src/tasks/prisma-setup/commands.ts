@@ -26,7 +26,7 @@ import {
   runPrismaJsonResultEffect,
   runPrismaJsonEnvelopeEffect,
 } from "../prisma-cli";
-import { setContractPostgresVersion } from "./project-files";
+import { labelSampleModels, setContractPostgresVersion } from "./project-files";
 import type { PrismaSetupContext } from "./types";
 import type { ExistingAppContext } from "../../commands/create-context";
 
@@ -106,12 +106,12 @@ export const runPrismaInit = Effect.fn("PrismaSetup.init")(function* (
     getContractPath(context.authoring, template),
     "--skip-install",
   ]);
-  if (context.databaseProvider === "postgres" && context.authoring === "psl") {
-    yield* setContractPostgresVersion(
-      path.join(projectDir, getContractPath(context.authoring, template)),
-      PRISMA_POSTGRES_VERSION,
-    );
+  if (context.databaseProvider !== "postgres") return;
+  const contractPath = path.join(projectDir, getContractPath(context.authoring, template));
+  if (context.authoring === "psl") {
+    yield* setContractPostgresVersion(contractPath, PRISMA_POSTGRES_VERSION);
   }
+  yield* labelSampleModels(contractPath);
 });
 
 export const initializeAgentSkills = Effect.fn("PrismaSetup.initializeSkills")(function* (
