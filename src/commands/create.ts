@@ -128,20 +128,10 @@ const executeCreateContext = Effect.fn("Create.execute")(function* (
       : undefined;
   if (forceWarning) yield* Effect.sync(() => log.warn(forceWarning, { output }));
   const displayPath = formatPathForDisplay(context.targetDirectory);
-  const nextSteps: CreateNextStep[] = [];
-  if (displayPath !== ".") {
-    nextSteps.push({
-      command: `cd ${displayPath}`,
-      description: "Enter your new project directory.",
-    });
-  }
-  if (context.prismaSetupContext.skillAgents.length > 0) {
-    nextSteps.push({
-      command: `Read ${path.join(displayPath, "AGENTS.md")}`,
-      description:
-        "For coding agents: do this before you change the app. It says where the Prisma guides are.",
-    });
-  }
+  const nextSteps: CreateNextStep[] =
+    displayPath === "."
+      ? []
+      : [{ command: `cd ${displayPath}`, description: "Enter your new project directory." }];
 
   const setup = yield* executePrismaSetupContextEffect(context.prismaSetupContext, {
     prependNextSteps: nextSteps,
@@ -149,6 +139,7 @@ const executeCreateContext = Effect.fn("Create.execute")(function* (
     projectName: context.projectPackageName,
     template: context.template,
     createdProjectPath: context.targetDirectory,
+    agentsFilePath: path.join(displayPath, "AGENTS.md"),
     includeDevNextStep: true,
     force: context.force,
     initializeGit: !context.targetPathState.exists || context.targetPathState.isEmptyDirectory,

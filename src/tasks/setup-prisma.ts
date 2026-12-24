@@ -20,7 +20,10 @@ import {
   writePrismaDependenciesEffect,
   writeYarnPeerDependenciesEffect,
 } from "./install";
-import { writeAgentInstructions } from "./prisma-setup/agent-instructions";
+import {
+  writeAgentInstructions,
+  type AgentInstructionsResult,
+} from "./prisma-setup/agent-instructions";
 import {
   createBaselineMigration,
   initializeAgentSkills,
@@ -52,7 +55,7 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
     : (options.progressSpinner ?? spinner({ output: context.output }));
   const ownsProgress = progress !== undefined && !options.progressSpinner;
   let gitInitialization: GitInitializationResult | undefined;
-  let agentWarnings: string[] = [];
+  let agentInstructions: AgentInstructionsResult = { wroteAgentsFile: false, warnings: [] };
   if (ownsProgress) yield* Effect.sync(() => progress.start("Creating Prisma 8 project..."));
 
   const setup = Effect.gen(function* () {
@@ -127,7 +130,11 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
         if (context.databaseProvider === "mongo") yield* ensureMongoEnvironment(projectDir);
         yield* ensureGitignoreEntry(projectDir, "/.alchemy");
         yield* ensureGitignoreEntry(projectDir, "/.prisma-composer");
-        agentWarnings = yield* writeAgentInstructions(projectDir, context.skillAgents);
+        agentInstructions = yield* writeAgentInstructions(
+          projectDir,
+          template,
+          context.skillAgents,
+        );
       }),
       "configure_project",
       "project_configuration_failed",
@@ -219,12 +226,12 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
       })
     : null;
 
-  const nextSteps = buildNextSteps(context, options);
+  const nextSteps = buildNextSteps(context, options, agentInstructions.wroteAgentsFile);
   const warnings =
     gitInitialization?.status === "skipped"
       ? [`Could not initialize Git repository: ${gitInitialization.reason}`]
       : [];
-  for (const warning of agentWarnings) {
+  for (const warning of agentInstructions.warnings) {
     warnings.push(warning);
     yield* Effect.sync(() => log.warn(warning, { output: context.output }));
   }

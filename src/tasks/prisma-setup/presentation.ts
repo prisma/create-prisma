@@ -39,8 +39,16 @@ export function formatProjectSummary(options: {
 export function buildNextSteps(
   context: PrismaSetupContext,
   options: PrismaSetupRunOptions,
+  wroteAgentsFile = false,
 ): CreateNextStep[] {
   const nextSteps = [...(options.prependNextSteps ?? [])];
+  if (wroteAgentsFile) {
+    nextSteps.push({
+      command: `Read ${options.agentsFilePath ?? "AGENTS.md"}`,
+      description:
+        "For coding agents: do this before you change the app. It says where the Prisma guides are.",
+    });
+  }
   if (context.databaseProvider === "mongo") {
     nextSteps.push({
       command: "Set MONGODB_URL in your environment",

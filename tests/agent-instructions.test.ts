@@ -6,6 +6,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  readlink,
   realpath,
   rm,
   symlink,
@@ -17,7 +18,6 @@ import path from "node:path";
 import { runCreateCommandEffect } from "../src/commands/create";
 import { applicationRuntime } from "../src/runtime";
 import { CommandRunner, type CommandSpec } from "../src/services/command-runner";
-import { replaceAgentRules } from "../src/tasks/prisma-setup/agent-instructions";
 import type { CreateCommandInput } from "../src/types";
 import { ormInitResult, prismaSuccess, skillsInitResult } from "./prisma-json";
 
@@ -49,8 +49,9 @@ const respond = ({ command, args, cwd }: CommandSpec) =>
     if (command === "git") return "true\n";
     if (args.includes("--version")) return "1.4.5\n";
     if (args.includes("orm")) {
-      await mkdir(path.join(cwd, "src/prisma"), { recursive: true });
-      await writeFile(path.join(cwd, "src/prisma/contract.prisma"), contract);
+      const contractPath = path.join(cwd, args[args.indexOf("--schema-path") + 1]!);
+      await mkdir(path.dirname(contractPath), { recursive: true });
+      await writeFile(contractPath, contract);
       return prismaSuccess("orm.init", ormInitResult);
     }
     if (args.includes("emit")) return envelope("contract.emit", {});
@@ -148,6 +149,14 @@ describe("a new app", () => {
   });
 });
 
+test("the monorepo gets AGENTS.md at its root and no CLAUDE.md", async () => {
+  const { nextSteps, warnings } = await createApp({ template: "turborepo" });
+  expect(await readAppFile("AGENTS.md")).toContain(BEGIN);
+  expect(existsSync(appFile("CLAUDE.md"))).toBe(false);
+  expect(warnings.join("\n")).not.toContain("CLAUDE.md");
+  expect(nextSteps[1]).toEqual(readStep("Read my-app/AGENTS.md"));
+});
+
 describe("the next steps", () => {
   test.each(["postgres", "mongo"] as const)(
     "send agents to AGENTS.md directly after cd for %s",
@@ -187,91 +196,67 @@ describe("the next steps", () => {
 });
 
 describe("--force in a folder with files", () => {
-  test("keeps the user's own AGENTS.md and adds the block after it", async () => {
-    await writeAppFiles({ "AGENTS.md": "# House rules\n\nUse tabs." });
-    await createApp({ force: true });
-    const agents = await readAppFile("AGENTS.md");
-    expect(agents.startsWith(`# House rules\n\nUse tabs.\n\n${BEGIN}\n`)).toBe(true);
-    expect(agents.endsWith(`${END}\n`)).toBe(true);
+  const agentsKept = expect.stringMatching(/^AGENTS\.md .*left it as it is.*\.agents\/skills/);
+  const claudeKept = expect.stringMatching(/^CLAUDE\.md .*left it as it is.*@AGENTS\.md/);
+
+  test("leaves an AGENTS.md that is there as it is, byte for byte", async () => {
+    const utf16 = Buffer.from("\ufeff# House rules\r\n", "utf16le");
+    await mkdir(path.join(rootDir, "my-app"));
+    await writeFile(appFile("AGENTS.md"), utf16);
+    const { nextSteps, warnings } = await createApp({ force: true });
+    expect(Buffer.compare(await readFile(appFile("AGENTS.md")), utf16)).toBe(0);
+    expect(warnings).toContainEqual(agentsKept);
+    expect(warnings).not.toContainEqual(claudeKept);
+    expect(JSON.stringify(nextSteps)).not.toContain("AGENTS.md");
   });
 
-  test("replaces an older block of ours and keeps the text around it", async () => {
-    await writeAppFiles({
-      "AGENTS.md": `Before\n\n${BEGIN}\nold text about .cursor/skills\n${END}\n\nAfter\n`,
-    });
-    await createApp({ force: true });
-    const agents = await readAppFile("AGENTS.md");
-    expect(agents.startsWith(`Before\n\n${BEGIN}\n`)).toBe(true);
-    expect(agents.endsWith(`${END}\n\nAfter\n`)).toBe(true);
-    expect(agents).not.toContain("old text");
-    expect(agents.split(BEGIN)).toHaveLength(2);
+  test("names the chosen agent's folder in the warning about AGENTS.md", async () => {
+    await writeAppFiles({ "AGENTS.md": "Mine\n" });
+    const { warnings } = await createApp({ force: true, skills: "cursor" });
+    expect(warnings).toContainEqual(expect.stringContaining(".cursor/skills"));
   });
 
-  test("leaves a CLAUDE.md that doesn't import AGENTS.md alone and warns", async () => {
-    const claude = "Read `@AGENTS.md` if you like.\n";
-    await writeAppFiles({ "CLAUDE.md": claude });
-    const { warnings } = await createApp({ force: true });
-    expect(await readAppFile("CLAUDE.md")).toBe(claude);
-    expect(warnings).toContainEqual(expect.stringMatching(/CLAUDE\.md.*@AGENTS\.md/));
-  });
-
-  test.each(["# Notes\n\n@AGENTS.md\n", "See @./AGENTS.md for the rules.\n"])(
-    "doesn't warn about a CLAUDE.md that imports it: %j",
-    async (claude) => {
-      await writeAppFiles({ "CLAUDE.md": claude });
-      const { warnings } = await createApp({ force: true });
-      expect(await readAppFile("CLAUDE.md")).toBe(claude);
-      expect(warnings.join("\n")).not.toContain("CLAUDE.md");
+  test.each(["minimal", "turborepo"] as const)(
+    "writes AGENTS.md beside a CLAUDE.md that is there in the %s template, and warns",
+    async (template) => {
+      await writeAppFiles({ "CLAUDE.md": "Mine\n" });
+      const { nextSteps, warnings } = await createApp({ force: true, template });
+      expect(await readAppFile("CLAUDE.md")).toBe("Mine\n");
+      expect(await readAppFile("AGENTS.md")).toContain(BEGIN);
+      expect(warnings).toContainEqual(claudeKept);
+      expect(warnings).not.toContainEqual(agentsKept);
+      expect(nextSteps[1]).toEqual(readStep("Read my-app/AGENTS.md"));
     },
   );
-
-  test("doesn't warn about a CLAUDE.md that is a link to AGENTS.md", async () => {
-    await writeAppFiles({ "AGENTS.md": "Mine\n" });
-    await symlink("AGENTS.md", appFile("CLAUDE.md"));
-    const { warnings } = await createApp({ force: true });
-    expect(warnings.join("\n")).not.toContain("CLAUDE.md");
-  });
 
   test("doesn't warn about CLAUDE.md when Claude isn't chosen", async () => {
     await writeAppFiles({ "CLAUDE.md": "Mine\n" });
     const { warnings } = await createApp({ force: true, skills: "cursor" });
     expect(await readAppFile("CLAUDE.md")).toBe("Mine\n");
-    expect(warnings.join("\n")).not.toContain("CLAUDE.md");
+    expect(warnings).not.toContainEqual(claudeKept);
   });
 
-  test("with --skills none removes only our block", async () => {
-    await writeAppFiles({ "AGENTS.md": `Before\n\n${BEGIN}\nold\n${END}\n\nAfter\n` });
-    const { nextSteps } = await createApp({ force: true, skills: "none" });
-    expect(await readAppFile("AGENTS.md")).toBe("Before\n\nAfter\n");
-    expect(JSON.stringify(nextSteps)).not.toContain("AGENTS.md");
+  test.each(["AGENTS.md", "CLAUDE.md"])("leaves a folder named %s alone", async (name) => {
+    await mkdir(appFile(name), { recursive: true });
+    const { warnings } = await createApp({ force: true });
+    expect(await readdir(appFile(name))).toEqual([]);
+    expect(warnings).toContainEqual(expect.stringContaining(`${name} was already there`));
   });
 
-  test("with --skills none removes an AGENTS.md that held nothing but our block", async () => {
+  test.each(["AGENTS.md", "CLAUDE.md"])("leaves a broken link named %s alone", async (name) => {
+    await mkdir(path.join(rootDir, "my-app"));
+    await symlink("../elsewhere.md", appFile(name));
+    const { warnings } = await createApp({ force: true });
+    expect(await readlink(appFile(name))).toBe("../elsewhere.md");
+    expect(existsSync(path.join(rootDir, "elsewhere.md"))).toBe(false);
+    expect(warnings).toContainEqual(expect.stringContaining(`${name} was already there`));
+  });
+
+  test("with --skills none touches neither file and says nothing about them", async () => {
     await createApp();
-    await createApp({ force: true, skills: "none" });
-    expect(existsSync(appFile("AGENTS.md"))).toBe(false);
-  });
-
-  test("with --skills none leaves an AGENTS.md without our block as it is", async () => {
-    await writeAppFiles({ "AGENTS.md": "Mine, no final newline" });
-    await createApp({ force: true, skills: "none" });
-    expect(await readAppFile("AGENTS.md")).toBe("Mine, no final newline");
-  });
-});
-
-describe("replaceAgentRules", () => {
-  const block = `${BEGIN}\nnew\n${END}`;
-
-  test("adds the block when a marker is missing or the two are in the wrong order", () => {
-    for (const text of [`a\n${BEGIN}\nb\n`, `${END}\na\n${BEGIN}\nb\n`]) {
-      const once = replaceAgentRules(text, block);
-      expect(once).toBe(`${text}\n${block}\n`);
-      expect(replaceAgentRules(once, block)).toBe(once);
-    }
-  });
-
-  test("keeps dollar signs in the block", () => {
-    const dollars = `${BEGIN}\n$& $1\n${END}`;
-    expect(replaceAgentRules(`a\n\n${block}\n`, dollars)).toBe(`a\n\n${dollars}\n`);
+    const before = [await readAppFile("AGENTS.md"), await readAppFile("CLAUDE.md")];
+    const { nextSteps, warnings } = await createApp({ force: true, skills: "none" });
+    expect([await readAppFile("AGENTS.md"), await readAppFile("CLAUDE.md")]).toEqual(before);
+    expect(JSON.stringify({ nextSteps, warnings })).not.toMatch(/AGENTS\.md|CLAUDE\.md/);
   });
 });
