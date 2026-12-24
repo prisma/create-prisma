@@ -109,7 +109,7 @@ without modifying the existing directory.
 
 Besides the skills, a new app gets an `AGENTS.md`. It tells a coding agent to read the matching Prisma guide before it changes anything, and says where the guides are. They are in `.agents/skills`, or in the folder of the first agent you name if you leave out `agents`. When Claude is among the agents, a `CLAUDE.md` imports `AGENTS.md`. The `turborepo` template gets no `CLAUDE.md`, because Claude Code started in `apps/server` reads the root's `AGENTS.md` only without one. The next steps that create-prisma prints send agents to `AGENTS.md` too.
 
-Both files are yours to edit, and create-prisma never changes one that is already there, not even with `--force`. If you have an `AGENTS.md`, it writes neither file, and warns you that your file doesn't lead agents to the Prisma guides. If you have only a `CLAUDE.md` and Claude is among the agents, it writes `AGENTS.md` and warns you that Claude Code needs an import to read it. `--skills none` gives no warning. The comments around the text in `AGENTS.md` mark it as Prisma's, so that a later Prisma command can offer to update it.
+Both files are yours to edit, and create-prisma never changes one that is already there, not even with `--force`. If you have an `AGENTS.md`, it writes neither file, and a warning tells you where the Prisma guides are, so that you can point agents to them. If you have only a `CLAUDE.md` and Claude is among the agents, it writes `AGENTS.md` and warns you that Claude Code needs an import to read it. `--skills none` gives no warning. The comments around the text in `AGENTS.md` mark it as Prisma's, so that a later Prisma command can offer to update it.
 
 ### JSON output for agents and automation
 
