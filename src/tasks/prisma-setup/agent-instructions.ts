@@ -32,7 +32,7 @@ const provideClaudeFile = Effect.fn("PrismaSetup.provideClaudeFile")(function* (
   // file by itself when there is no CLAUDE.md.
   if (template === "turborepo") {
     const fs = yield* FileSystem.FileSystem;
-    return !(yield* fs.readDirectory(projectDir)).includes("CLAUDE.md");
+    return !(yield* fs.exists(path.join(projectDir, "CLAUDE.md")));
   }
   return yield* writeNewFile(path.join(projectDir, "CLAUDE.md"), "@AGENTS.md\n");
 });

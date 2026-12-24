@@ -281,13 +281,15 @@ describe("--force in a folder with files", () => {
       if (name === "AGENTS.md") expect(existsSync(appFile("CLAUDE.md"))).toBe(false);
     });
 
-    test("leaves a broken link alone", async () => {
+    test("leaves a broken link alone, and warns where it would have written a file", async () => {
       await mkdir(path.join(rootDir, "my-app"));
       await symlink("../elsewhere.md", appFile(name));
       const { warnings } = await createApp({ force: true, template });
       expect(await readlink(appFile(name))).toBe("../elsewhere.md");
       expect(existsSync(path.join(rootDir, "elsewhere.md"))).toBe(false);
-      expect(warnings).toContainEqual(expect.stringContaining(`${name} was already there`));
+      expect(warnings.some((warning) => warning.startsWith(`${name} was already there`))).toBe(
+        template === "minimal",
+      );
       if (name === "AGENTS.md") expect(existsSync(appFile("CLAUDE.md"))).toBe(false);
     });
   });
