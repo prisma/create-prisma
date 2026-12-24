@@ -86,7 +86,7 @@ PostgreSQL and MongoDB are supported with PSL or TypeScript contract authoring. 
 - `--deploy` / `--no-deploy`
 - `--workspace <id-or-name>`
 - `--region <id>`: region of the Prisma project the deploy creates (default: `us-east-1`)
-- `--skills <agents>|none`: agents to install skill files for, comma-separated from `claude`, `cursor`, `agents`, `devin` (default: all). `--skills none` writes no `.claude/`, `.cursor/`, `.agents/`, or `.devin/` directories, no `postinstall` hook, and no `skills:sync` script, and records `skills: { agents: [] }` in `prisma.config.ts`. Interactive runs ask instead.
+- `--skills <agents>|none`: agents to install skill files for, comma-separated from `claude`, `cursor`, `agents`, `devin` (default: all). `--skills none` writes no `.claude/`, `.cursor/`, `.agents/`, or `.devin/` directories, no `AGENTS.md`, no `CLAUDE.md`, no `postinstall` hook and no `skills:sync` script, and records `skills: { agents: [] }` in `prisma.config.ts`. Interactive runs ask instead. See [Files for coding agents](#files-for-coding-agents).
 - `--yes`: accept the default for everything you do not pass, without asking. The default is not to deploy, except with `--json`.
 - `--force`: overwrite generated starter and Prisma files in a non-empty directory. This replaces existing Prisma config, contract, and database-client files; back up edits first. A non-empty standard `migrations` path is protected: use a new directory for a fresh starter, or continue working in the existing project with the Prisma CLI. Custom migration paths are not detected.
 - `--verbose`
@@ -105,6 +105,12 @@ only, not starter generation or deployment; Prisma's own overwrite-consent promp
 The default project name skips occupied paths. `--yes`, `--json` and non-TTY collisions still fail
 without modifying the existing directory.
 
+### Files for coding agents
+
+Besides the skills, a new app gets an `AGENTS.md`. It tells a coding agent to read the matching Prisma guide before it changes anything, and says where the guides are. They are in `.agents/skills`, or in the folder of the first agent you name if you leave out `agents`. When Claude is among the agents, a `CLAUDE.md` imports `AGENTS.md`. The `turborepo` template gets no `CLAUDE.md`, because Claude Code started in `apps/server` reads the root's `AGENTS.md` only without one. The next steps that create-prisma prints send agents to `AGENTS.md` too.
+
+Both files are yours to edit, and create-prisma never changes one that is already there, not even with `--force`. If you have an `AGENTS.md`, it writes neither file, and a warning tells you where the Prisma guides are, so that you can point agents to them. If you have only a `CLAUDE.md` and Claude is among the agents, it writes `AGENTS.md` and warns you that Claude Code needs an import to read it. `--skills none` gives no warning. The comments around the text in `AGENTS.md` mark it as Prisma's, so that a later Prisma command can offer to update it.
+
 ### JSON output for agents and automation
 
 Use `--json` when another program is driving `create-prisma`:
@@ -116,6 +122,7 @@ bunx create-prisma@latest my-app --template next --package-manager bun --no-depl
 JSON mode is non-interactive and deploys by default; pass `--no-deploy` to generate locally only. It
 writes exactly one compact result object to stdout and suppresses all human UI and subprocess output.
 Successful results include the generated project, deployment metadata, next steps, and warnings.
+A next step's `command` is a shell command or an instruction for the reader, such as `Read my-app/AGENTS.md`.
 Errors use the same envelope with `ok: false`, an actionable message, and the stage that failed.
 `--verbose` is intentionally incompatible with `--json` so the machine-readable contract stays
 deterministic.

@@ -73,7 +73,7 @@ export const createPrismaCommand = Command.make(
     ),
     skills: optionalString(
       "skills",
-      `Agents to install skills for, comma-separated (${agentSkillTargets.join(", ")}); 'none' installs no agent skill files`,
+      `Agents to install skills for, comma-separated (${agentSkillTargets.join(", ")}); 'none' writes no agent files`,
     ),
     force: optionalBoolean(
       "force",
@@ -121,7 +121,7 @@ export const createPrismaCommand = Command.make(
     },
     {
       command: "create-prisma my-app --yes --skills none",
-      description: "Create without agent skill files or the skills-sync postinstall hook",
+      description: "Create without files for coding agents or the skills-sync postinstall hook",
     },
   ]),
 );

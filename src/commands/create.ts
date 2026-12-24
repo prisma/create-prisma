@@ -1,5 +1,6 @@
 import { cancel, intro, log, note, outro, spinner } from "@clack/prompts";
 import { Cause, Clock, Effect, Exit, Option, Ref } from "effect";
+import path from "node:path";
 
 import { CreateCancellationError, CreateFailure } from "../create-outcome";
 import {
@@ -126,15 +127,11 @@ const executeCreateContext = Effect.fn("Create.execute")(function* (
       ? `Used --force in non-empty directory ${formatPathForDisplay(context.targetDirectory)}.`
       : undefined;
   if (forceWarning) yield* Effect.sync(() => log.warn(forceWarning, { output }));
+  const displayPath = formatPathForDisplay(context.targetDirectory);
   const nextSteps: CreateNextStep[] =
-    formatPathForDisplay(context.targetDirectory) === "."
+    displayPath === "."
       ? []
-      : [
-          {
-            command: `cd ${formatPathForDisplay(context.targetDirectory)}`,
-            description: "Enter your new project directory.",
-          },
-        ];
+      : [{ command: `cd ${displayPath}`, description: "Enter your new project directory." }];
 
   const setup = yield* executePrismaSetupContextEffect(context.prismaSetupContext, {
     prependNextSteps: nextSteps,
@@ -142,6 +139,7 @@ const executeCreateContext = Effect.fn("Create.execute")(function* (
     projectName: context.projectPackageName,
     template: context.template,
     createdProjectPath: context.targetDirectory,
+    agentsFilePath: path.join(displayPath, "AGENTS.md"),
     includeDevNextStep: true,
     force: context.force,
     initializeGit: !context.targetPathState.exists || context.targetPathState.isEmptyDirectory,
