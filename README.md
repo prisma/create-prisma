@@ -61,6 +61,32 @@ When multiple Prisma workspace sessions are available, the CLI asks which worksp
 the deployment. For unattended usage, pass `--workspace <id-or-name>` or omit it to use the active
 workspace. Choosing another workspace also updates the Prisma CLI's active workspace session.
 
+### Without a Prisma account
+
+Only the deploy needs an account. For a PostgreSQL app, `--no-deploy` creates it and stops there, and
+`dev:composer` runs it on a local Postgres database:
+
+```bash
+npx create-prisma@latest my-app --provider postgres --no-deploy
+cd my-app
+npm run dev:composer
+```
+
+To run the app with its framework's own `dev` script instead, give it a `DATABASE_URL`.
+[`create-db`](https://www.prisma.io/docs/postgres/npx-create-db) creates a hosted Prisma Postgres
+database without an account. A `DATABASE_URL` that your shell already exports wins over the one in
+`.env`, so run `unset DATABASE_URL` first if you have one. In the project folder, write the new
+connection string to `.env`, apply the app's migrations and start the app:
+
+```bash
+npx create-db@latest --env .env
+npm run migrate
+npm run dev
+```
+
+The database is deleted after 72 hours unless you claim it. To keep it, open the `CLAIM_URL` that
+`create-db` wrote to `.env` and claim it for free with a Prisma account.
+
 ## Templates
 
 - `minimal`
