@@ -18,6 +18,8 @@ export type PrismaSetupRunOptions = {
   projectName?: string;
   template?: CreateTemplate;
   createdProjectPath?: string;
+  /** The path of `AGENTS.md` as the next steps show it. */
+  agentsFilePath?: string;
   includeDevNextStep?: boolean;
   initializeGit?: boolean;
   force?: boolean;

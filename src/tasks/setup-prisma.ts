@@ -21,6 +21,10 @@ import {
   writeYarnPeerDependenciesEffect,
 } from "./install";
 import {
+  writeAgentInstructions,
+  type AgentInstructionsResult,
+} from "./prisma-setup/agent-instructions";
+import {
   createBaselineMigration,
   initializeAgentSkills,
   runPrismaCli,
@@ -51,6 +55,7 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
     : (options.progressSpinner ?? spinner({ output: context.output }));
   const ownsProgress = progress !== undefined && !options.progressSpinner;
   let gitInitialization: GitInitializationResult | undefined;
+  let agentInstructions: AgentInstructionsResult = { wroteAgentsFile: false, warnings: [] };
   if (ownsProgress) yield* Effect.sync(() => progress.start("Creating Prisma 8 project..."));
 
   const setup = Effect.gen(function* () {
@@ -155,6 +160,12 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
       );
     }
 
+    agentInstructions = yield* atCreateStage(
+      writeAgentInstructions(projectDir, template, context.skillAgents),
+      "configure_project",
+      "project_configuration_failed",
+    );
+
     if (options.initializeGit) {
       yield* Effect.sync(() => progress?.message("Initializing Git repository..."));
       gitInitialization = yield* atCreateStage(
@@ -177,6 +188,9 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
           log.warn(`Could not initialize Git repository: ${gitInitialization.reason}`, {
             output: context.output,
           });
+        }
+        for (const warning of agentInstructions.warnings) {
+          log.warn(warning, { output: context.output });
         }
       }),
     ),
@@ -216,11 +230,12 @@ export const executePrismaSetupContextEffect = Effect.fn("PrismaSetup.execute")(
       })
     : null;
 
-  const nextSteps = buildNextSteps(context, options);
+  const nextSteps = buildNextSteps(context, options, agentInstructions.wroteAgentsFile);
   const warnings =
     gitInitialization?.status === "skipped"
       ? [`Could not initialize Git repository: ${gitInitialization.reason}`]
       : [];
+  warnings.push(...agentInstructions.warnings);
   if (options.includeDevNextStep) {
     const bunWarning = yield* getComposerDevBunWarningEffect(projectDir, context.packageManager);
     if (bunWarning) {
