@@ -74,8 +74,9 @@ npm run dev:composer
 
 To run the app with its framework's own `dev` script instead, give it a `DATABASE_URL`.
 [`create-db`](https://www.prisma.io/docs/postgres/npx-create-db) creates a hosted Prisma Postgres
-database without an account. In the project folder, write its connection string to `.env`, apply the
-app's migrations and start the app:
+database without an account. A `DATABASE_URL` that your shell already exports wins over the one in
+`.env`, so run `unset DATABASE_URL` first if you have one. In the project folder, write the new
+connection string to `.env`, apply the app's migrations and start the app:
 
 ```bash
 npx create-db@latest --env .env
