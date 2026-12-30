@@ -25,6 +25,8 @@ bunx create-prisma@latest my-app
 
 The CLI initializes Prisma 8 with the `prisma` version this create-prisma release pins, installs dependencies, emits the contract, and generates a deployable Composer app. PostgreSQL projects use Composer's native Prisma Postgres provider, including migrations and a typed runtime client.
 
+Flags after the generated `dev:composer` and `deploy` scripts reach `prisma dev` and `prisma deploy`: `pnpm run dev:composer --detach`, or with npm `npm run dev:composer -- --detach`.
+
 PostgreSQL apps with Composer include `@prisma/dev` as a project devDependency for local Postgres. In a monorepo it belongs at the root, where Composer runs. Prisma 8 does not include this runtime itself. MongoDB apps do not need it.
 
 create-prisma checks the selected package manager before writing project files and never upgrades your package manager automatically.
@@ -59,6 +61,32 @@ When multiple Prisma workspace sessions are available, the CLI asks which worksp
 the deployment. For unattended usage, pass `--workspace <id-or-name>` or omit it to use the active
 workspace. Choosing another workspace also updates the Prisma CLI's active workspace session.
 
+### Without a Prisma account
+
+Only the deploy needs an account. For a PostgreSQL app, `--no-deploy` creates it and stops there, and
+`dev:composer` runs it on a local Postgres database:
+
+```bash
+npx create-prisma@latest my-app --provider postgres --no-deploy
+cd my-app
+npm run dev:composer
+```
+
+To run the app with its framework's own `dev` script instead, give it a `DATABASE_URL`.
+[`create-db`](https://www.prisma.io/docs/postgres/npx-create-db) creates a hosted Prisma Postgres
+database without an account. A `DATABASE_URL` that your shell already exports wins over the one in
+`.env`, so run `unset DATABASE_URL` first if you have one. In the project folder, write the new
+connection string to `.env`, apply the app's migrations and start the app:
+
+```bash
+npx create-db@latest --env .env
+npm run migrate
+npm run dev
+```
+
+The database is deleted after 72 hours unless you claim it. To keep it, open the `CLAIM_URL` that
+`create-db` wrote to `.env` and claim it for free with a Prisma account.
+
 ## Templates
 
 - `minimal`
@@ -72,7 +100,7 @@ workspace. Choosing another workspace also updates the Prisma CLI's active works
 - `nuxt`
 - `tanstack-start`
 
-PostgreSQL and MongoDB are supported with PSL or TypeScript contract authoring. For supported package managers, see [Supported versions](#supported-versions).
+PostgreSQL and MongoDB are supported with PSL or TypeScript contract authoring. MongoDB support is in [Early Access](https://www.prisma.io/docs/versioning-and-support#maturity-levels): it is not finished, and a new release may change it. Every template uses Prisma Composer, which is [not Generally Available yet](https://www.prisma.io/docs/versioning-and-support#prisma-composer): any Composer release may break your app, and the commands it adds, such as `prisma deploy` and `prisma dev`, are in Preview. For supported package managers, see [Supported versions](#supported-versions).
 
 ## Options
 
@@ -85,7 +113,7 @@ PostgreSQL and MongoDB are supported with PSL or TypeScript contract authoring. 
 - `--workspace <id-or-name>`
 - `--region <id>`: region of the Prisma project the deploy creates (default: `us-east-1`)
 - `--skills <agents>|none`: agents to install skill files for, comma-separated from `claude`, `cursor`, `agents`, `devin` (default: all). `--skills none` writes no `.claude/`, `.cursor/`, `.agents/`, or `.devin/` directories, no `postinstall` hook, and no `skills:sync` script, and records `skills: { agents: [] }` in `prisma.config.ts`. Interactive runs ask instead.
-- `--yes`
+- `--yes`: accept the default for everything you do not pass, without asking. The default is not to deploy, except with `--json`.
 - `--force`: overwrite generated starter and Prisma files in a non-empty directory. This replaces existing Prisma config, contract, and database-client files; back up edits first. A non-empty standard `migrations` path is protected: use a new directory for a fresh starter, or continue working in the existing project with the Prisma CLI. Custom migration paths are not detected.
 - `--skip-install`: scaffold the project files without installing dependencies. The steps that need
   `node_modules` are skipped too (Prisma contract emit, baseline migration, agent skill install, deploy),
@@ -94,6 +122,12 @@ PostgreSQL and MongoDB are supported with PSL or TypeScript contract authoring. 
   does not need a local install. `--skip-install` with `--deploy` is an error: deploying builds the app.
 - `--verbose`
 - `--json`
+
+When stdin is not a terminal, as under most agents and CI, nobody can answer a question. create-prisma then stops before it writes any files, unless `--yes`, `--json` or the options you pass leave nothing to ask. `--json` also deploys the app, unless you pass `--no-deploy`. npm keeps options for itself unless they come after `--`:
+
+```bash
+npm create prisma@latest -- my-app --yes
+```
 
 Without `--force`, non-empty directories are left unchanged. Interactive runs offer to create
 an available name, choose another name, or cancel. An existing app without `prisma.config.ts`

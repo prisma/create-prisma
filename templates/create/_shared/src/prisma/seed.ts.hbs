@@ -19,7 +19,7 @@ async function runSeed(): Promise<void> {
     await db.orm.public.User.upsert({
       create: user,
       update: {},
-      conflictOn: { email: user.email },
+      conflictOn: ["email"],
     });
   }
 {{/if}}

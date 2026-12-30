@@ -1,9 +1,11 @@
 import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
 
 import { ormPlatformPackages } from "../src/constants/db-packages";
 import { dependencyVersionMap, yarnPeerDependencies } from "../src/constants/dependencies";
 import {
+  findPrismaDevDependencyProblem,
   findPinProblem,
   findPlatformPackageProblem,
   findYarnPeerProblem,
@@ -113,12 +115,24 @@ const peerProblem = findYarnPeerProblem(
 );
 if (peerProblem) fail(peerProblem);
 
+const packageJsonPath =
+  process.env.CREATE_PRISMA_PACKAGE_JSON ?? new URL("../package.json", import.meta.url);
+const { devDependencies } = JSON.parse(readFileSync(packageJsonPath, "utf8")) as {
+  devDependencies?: Record<string, string>;
+};
+const devDependencyProblem = findPrismaDevDependencyProblem(
+  dependencyVersionMap.prisma,
+  devDependencies?.prisma,
+);
+if (devDependencyProblem) fail(devDependencyProblem);
+
 console.log(
   `prisma@${dependencyVersionMap.prisma} depends on Composer ${dependencyVersionMap["@prisma/composer"]}, ` +
     `CLI engine ${dependencyVersionMap["@prisma/cli-engine"]} and management API SDK ` +
     `${dependencyVersionMap["@prisma/management-api-sdk"]}. prisma and Composer both use ORM ` +
     `${dependencyVersionMap["@prisma/orm-postgres"]}, alchemy ${dependencyVersionMap.alchemy} ` +
-    `and effect ${dependencyVersionMap.effect}.\nEvery app lists the @prisma/* peers of its ORM ` +
+    `and effect ${dependencyVersionMap.effect}. MongoDB apps use @prisma/orm-mongo ` +
+    `${dependencyVersionMap["@prisma/orm-mongo"]}.\nEvery app lists the @prisma/* peers of its ORM ` +
     `package. Yarn apps declare the required peers of ` +
     `${Object.values(peerRegistry)
       .flat()

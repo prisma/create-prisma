@@ -16,11 +16,10 @@ allowBuilds:
 {{/if}}
   workerd: true
 minimumReleaseAgeExclude:
+  - "prisma"
   - "@prisma/*"
 overrides:
-  effect: "4.1.4"
-  "@effect/platform-bun": "4.1.4"
-  "@effect/platform-node": "4.1.4"
-  "@effect/platform-node-shared": "4.1.4"
-  "@effect/vitest": "4.1.4"
+{{#each effectPins}}
+  "{{name}}": "{{version}}"
+{{/each}}
 {{/if}}

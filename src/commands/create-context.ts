@@ -18,6 +18,7 @@ import {
   type PackageManager,
 } from "../types";
 import { resolveExecutionSettings } from "../ui/output";
+import { askQuestion } from "../ui/prompt";
 import { detectPackageManagerEffect, getPackageExecutionCommand } from "../utils/package-manager";
 
 const DEFAULT_PROJECT_NAME = "my-app";
@@ -83,7 +84,7 @@ const promptForProjectName = Effect.fn("Prompts.projectName")(function* (
   output: Writable,
   initialValue = DEFAULT_PROJECT_NAME,
 ) {
-  const value = yield* Effect.tryPromise(() =>
+  const value = yield* askQuestion(() =>
     text({
       message: "Project name",
       placeholder: initialValue,
@@ -126,7 +127,7 @@ const promptForDirectoryConflict = Effect.fn("Prompts.directoryConflict")(functi
       { output },
     ),
   );
-  const value = yield* Effect.tryPromise(() =>
+  const value = yield* askQuestion(() =>
     select({
       message: "What would you like to do?",
       initialValue: "create",
@@ -159,7 +160,7 @@ const promptForDirectoryConflict = Effect.fn("Prompts.directoryConflict")(functi
 });
 
 const promptForCreateTemplate = Effect.fn("Prompts.template")(function* (output: Writable) {
-  const value = yield* Effect.tryPromise(() =>
+  const value = yield* askQuestion(() =>
     select({
       message: "Select template",
       initialValue: DEFAULT_TEMPLATE,

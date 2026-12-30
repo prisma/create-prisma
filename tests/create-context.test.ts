@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { Effect } from "effect";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -10,6 +10,7 @@ import { CommandRunner } from "../src/services/command-runner";
 import { runCreateCommandEffect } from "../src/commands/create";
 import { applicationRuntime } from "../src/runtime";
 import type { CreateCommandInput } from "../src/types";
+import { ormInitResult, prismaSuccess } from "./prisma-json";
 
 const clack = await import("@clack/prompts");
 const promptedNames: string[] = [];
@@ -23,11 +24,16 @@ const select = mock(async (options: { message?: string; options?: { value: strin
   throw new Error(`Unexpected prompt: ${options.message}`);
 });
 const warn = mock(() => {});
+const note = mock(() => {});
+const { cancel: showCancel } = clack;
+const cancel = mock((...args: Parameters<typeof showCancel>) => showCancel(...args));
 
 mock.module("@clack/prompts", () => ({
   ...clack,
   text,
   select,
+  note,
+  cancel,
   log: { ...clack.log, warn },
 }));
 
@@ -46,6 +52,8 @@ beforeEach(async () => {
   text.mockClear();
   select.mockClear();
   warn.mockClear();
+  note.mockClear();
+  cancel.mockClear();
 });
 
 afterEach(async () => {
@@ -76,6 +84,47 @@ const interactiveInput = {
   skills: "none",
   deploy: false,
 } satisfies CreateCommandInput;
+
+describe("without a terminal", () => {
+  beforeEach(() => {
+    Object.defineProperty(process.stdin, "isTTY", { configurable: true, value: undefined });
+  });
+
+  test.each(["name", "template", "provider", "authoring", "packageManager", "skills", "deploy"])(
+    "stops before writing files when %s is left to ask",
+    async (missing) => {
+      const { [missing]: _omitted, ...input }: Record<string, unknown> = {
+        ...interactiveInput,
+        name: "shop",
+      };
+      const result = await applicationRuntime.runPromise(
+        runCreateCommandEffect(input).pipe(
+          Effect.provideService(CommandRunner, {
+            run: () => Effect.die("No command may run"),
+            runChecked: () => Effect.die("No command may run"),
+          }),
+        ),
+      );
+      const message = expect.stringContaining("`npm create prisma@latest -- my-app --yes`");
+      expect(result).toMatchObject({ ok: false, error: { stage: "collect_context", message } });
+      expect(cancel.mock.calls.map(([shown]) => shown)).toEqual([message]);
+      expect(text).not.toHaveBeenCalled();
+      expect(select).not.toHaveBeenCalled();
+      expect(await readdir(rootDir)).toEqual([]);
+    },
+  );
+
+  test.each([
+    ["every option", interactiveInput],
+    ["--yes", { yes: true }],
+    ["--yes and --no-deploy", { yes: true, deploy: false }],
+  ])("still collects the context with %s", async (_case, input) => {
+    const context = await applicationRuntime.runPromise(
+      collectCreateContext({ ...input, name: "shop" }),
+    );
+    expect(context.targetDirectory).toBe(path.join(rootDir, "shop"));
+  });
+});
 
 describe("non-empty target directory", () => {
   test("points an existing app at orm init instead of --force", async () => {
@@ -202,7 +251,31 @@ describe("non-empty target directory", () => {
             ]);
             return Effect.succeed({
               exitCode: 0,
-              stdout: JSON.stringify({ ok: true, result: { nextSteps: [], warnings: [] } }),
+              stdout: prismaSuccess("orm.init", ormInitResult, {
+                diagnostics: [
+                  {
+                    code: "CLI.INIT_WARNING",
+                    severity: "warn",
+                    summary: "tsconfig.json was left unchanged",
+                    why: "it already sets moduleResolution",
+                    nextActions: [],
+                  },
+                  {
+                    code: "CLI.INIT_NOTE",
+                    severity: "info",
+                    summary: "Not shown",
+                    nextActions: [],
+                  },
+                ],
+                nextActions: [
+                  {
+                    kind: "run-command",
+                    label: "Emit the contract",
+                    command: "prisma contract emit",
+                  },
+                  { kind: "edit-file", label: "Edit your schema" },
+                ],
+              }),
               stderr: "",
             });
           },
@@ -214,6 +287,28 @@ describe("non-empty target directory", () => {
       operation: "orm_init",
       project: { name: "shop", path: path.join(rootDir, "shop") },
     });
+    expect(result).toMatchObject({
+      initialization: ormInitResult,
+      warnings: [
+        {
+          code: "CLI.INIT_WARNING",
+          summary: "tsconfig.json was left unchanged",
+          why: "it already sets moduleResolution",
+        },
+      ],
+      nextActions: [
+        { kind: "run-command", label: "Emit the contract", command: "prisma contract emit" },
+        { kind: "edit-file", label: "Edit your schema" },
+      ],
+    });
+    expect(warn.mock.calls.map(([message]) => message)).toContain(
+      "tsconfig.json was left unchanged: it already sets moduleResolution",
+    );
+    expect(warn.mock.calls.map(([message]) => message)).not.toContain("Not shown");
+    expect(note.mock.calls[0]?.slice(0, 2)).toEqual([
+      "Emit the contract\n  prisma contract emit\nEdit your schema",
+      "Next steps",
+    ]);
     expect(commands).toHaveLength(1);
     expect(result.project).not.toHaveProperty("template");
     expect(await readFile(path.join(rootDir, "shop", "package.json"), "utf8")).toBe(manifest);

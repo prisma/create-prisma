@@ -18,6 +18,7 @@ import {
   type PrismaSetupCommandInput,
 } from "../../types";
 import { resolveExecutionSettings } from "../../ui/output";
+import { askQuestion } from "../../ui/prompt";
 import { detectPackageManagerEffect } from "../../utils/package-manager";
 import type { PrismaSetupContext } from "./types";
 
@@ -40,13 +41,17 @@ const decodePromptValue = <A>(schema: Schema.Codec<A>, value: unknown) =>
 const promptForDatabaseProvider = Effect.fn("Prompts.databaseProvider")(function* (
   output: Writable,
 ) {
-  const value = yield* Effect.tryPromise(() =>
+  const value = yield* askQuestion(() =>
     select({
       message: "Select your database",
       initialValue: DEFAULT_DATABASE_PROVIDER,
       options: [
         { value: "postgres", label: "PostgreSQL", hint: "Prisma Postgres with Composer" },
-        { value: "mongo", label: "MongoDB", hint: "Connect an existing MongoDB database" },
+        {
+          value: "mongo",
+          label: "MongoDB (Early Access)",
+          hint: "Connect an existing MongoDB database",
+        },
       ],
       output,
     }),
@@ -59,7 +64,7 @@ const promptForDatabaseProvider = Effect.fn("Prompts.databaseProvider")(function
 });
 
 const promptForAuthoringStyle = Effect.fn("Prompts.authoringStyle")(function* (output: Writable) {
-  const value = yield* Effect.tryPromise(() =>
+  const value = yield* askQuestion(() =>
     select({
       message: "Choose contract authoring style",
       initialValue: DEFAULT_AUTHORING,
@@ -91,7 +96,7 @@ const promptForPackageManager = Effect.fn("Prompts.packageManager")(function* (
   detected: PackageManager,
   output: Writable,
 ) {
-  const value = yield* Effect.tryPromise(() =>
+  const value = yield* askQuestion(() =>
     select({
       message: "Choose package manager",
       initialValue: detected,
@@ -111,7 +116,7 @@ const promptForPackageManager = Effect.fn("Prompts.packageManager")(function* (
 });
 
 const promptForAgentSkills = Effect.fn("Prompts.agentSkills")(function* (output: Writable) {
-  const value = yield* Effect.tryPromise(() =>
+  const value = yield* askQuestion(() =>
     confirm({
       message: "Install agent skills for coding assistants (Claude Code, Cursor, Codex, Devin)?",
       initialValue: true,
@@ -149,10 +154,10 @@ const promptForDeployment = Effect.fn("Prompts.deployment")(function* (
   databaseProvider: DatabaseProvider,
   output: Writable,
 ) {
-  yield* Effect.sync(() => log.info(deploymentPromptNote(databaseProvider), { output }));
-  const value = yield* Effect.tryPromise(() =>
-    confirm({ message: "Deploy to Prisma now?", initialValue: true, output }),
-  );
+  const value = yield* askQuestion(() => {
+    log.info(deploymentPromptNote(databaseProvider), { output });
+    return confirm({ message: "Deploy to Prisma now?", initialValue: true, output });
+  });
   if (isCancel(value)) {
     yield* Effect.sync(() => cancel("Operation cancelled.", { output }));
     return yield* new CreateCancellationError({ stage: "deployment_intent" });

@@ -24,6 +24,7 @@ export type CreateFailureStage = typeof CreateFailureStageSchema.Type;
 
 export const CreateFailureReasonSchema = Schema.Literals([
   "invalid_input",
+  "no_terminal",
   "unsupported_node_version",
   "unsupported_package_manager_version",
   "package_manager_not_found",

@@ -39,12 +39,13 @@ function getPrismaScriptMap(skillsSync: boolean): Record<string, string> {
 }
 
 export function getComposerScriptMap(packageManager: PackageManager): Record<string, string> {
-  const composerCommand = (subcommand: "dev" | "deploy") => ["prisma", subcommand].join(" ");
+  const build = getRunScriptCommand(packageManager, "build");
   return {
-    "composer:dev": composerCommand("dev"),
-    "composer:deploy": composerCommand("deploy"),
-    deploy: `${getRunScriptCommand(packageManager, "build")} && ${getRunScriptCommand(packageManager, "composer:deploy")}`,
-    "dev:composer": `${getRunScriptCommand(packageManager, "build")} && ${getRunScriptCommand(packageManager, "composer:dev")}`,
+    "composer:dev": "prisma dev",
+    "composer:deploy": "prisma deploy",
+    // Each ends in the prisma command itself, so flags after the script name reach it.
+    deploy: `${build} && prisma deploy`,
+    "dev:composer": `${build} && prisma dev`,
   };
 }
 

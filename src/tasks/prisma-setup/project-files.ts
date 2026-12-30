@@ -50,3 +50,40 @@ export const ensureComposerTypeScriptOptions = Effect.fn(
   }
   yield* fs.writeFileString(tsconfigPath, updated);
 });
+
+const SAMPLE_MODELS_COMMENT =
+  '// Sample models. To replace them, follow "Replace the sample models" in the project\'s README.md.';
+
+export const labelSampleModels = Effect.fn("PrismaSetup.labelSampleModels")(function* (
+  contractPath: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const contract = yield* fs.readFileString(contractPath);
+  const labeled = contract.replace(
+    /^([ \t]*)(?:model\s+\w+\s*\{|const\s+\w+\s*=\s*model\()/m,
+    (firstModel, indent: string) => `${indent}${SAMPLE_MODELS_COMMENT}\n${firstModel}`,
+  );
+  if (labeled === contract) {
+    return yield* Effect.fail(new Error(`${contractPath} has no sample models.`));
+  }
+  yield* fs.writeFileString(contractPath, labeled);
+});
+
+export const setContractPostgresVersion = Effect.fn("PrismaSetup.setContractPostgresVersion")(
+  function* (contractPath: string, version: number) {
+    const fs = yield* FileSystem.FileSystem;
+    const contract = yield* fs.readFileString(contractPath);
+    const capabilitiesBlock = /^capabilities\s*\{[^}]*\}/m;
+    const versionInclusion = /^([ \t]*\+)postgres\d+\b/m;
+    const match = capabilitiesBlock.exec(contract);
+    if (!match || !versionInclusion.test(match[0])) {
+      return yield* Effect.fail(
+        new Error(`${contractPath} has no PostgreSQL version in its capabilities block.`),
+      );
+    }
+    const block = match[0].replace(versionInclusion, `$1postgres${version}`);
+    const updated =
+      contract.slice(0, match.index) + block + contract.slice(match.index + match[0].length);
+    if (updated !== contract) yield* fs.writeFileString(contractPath, updated);
+  },
+);

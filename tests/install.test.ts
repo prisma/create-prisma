@@ -12,7 +12,7 @@ import {
   CommandRunner,
   type CommandSpec,
 } from "../src/services/command-runner";
-import { ormPlatformPackages } from "../src/constants/db-packages";
+import { getDbPackages, ormPlatformPackages } from "../src/constants/db-packages";
 import { scaffoldCreateTemplate } from "../src/templates/render-create-template";
 import {
   getComposerScriptMap,
@@ -445,6 +445,24 @@ describe("Composer package-manager commands", () => {
     expect(getComposerScriptMap("bun")["composer:destroy"]).toBeUndefined();
   });
 
+  test.each([...packageManagers])(
+    "ends dev:composer and deploy in the prisma command under %s, so it receives their flags",
+    (packageManager) => {
+      const scripts = getComposerScriptMap(packageManager);
+      expect(scripts["dev:composer"]).toBe(`${packageManager} run build && prisma dev`);
+      expect(scripts.deploy).toBe(`${packageManager} run build && prisma deploy`);
+    },
+  );
+
+  test.each([
+    ["npm", "npm run dev:composer -- --detach"],
+    ["pnpm", "pnpm run dev:composer --detach"],
+    ["yarn", "yarn run dev:composer --detach"],
+    ["bun", "bun run dev:composer --detach"],
+  ] as const)("passes a flag to a script the way %s expects", (packageManager, command) => {
+    expect(getRunScriptCommand(packageManager, "dev:composer", "--detach")).toBe(command);
+  });
+
   test("keeps installs package-manager native", () => {
     for (const packageManager of packageManagers) {
       expect(getInstallArgs(packageManager)).toEqual({
@@ -559,6 +577,54 @@ describe("generated templates", () => {
     }
   });
 
+  test("writes prisma, the ORM packages and the Composer packages at exact versions", async () => {
+    const isPrismaSet = (name: string) =>
+      name === "prisma" || name.startsWith("@prisma/orm-") || name.startsWith("@prisma/composer");
+    for (const template of createTemplates) {
+      for (const provider of databaseProviders) {
+        for (const packageManager of ["npm", "yarn"] as const) {
+          const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-exact-"));
+          try {
+            await scaffoldCreateTemplate({
+              projectDir,
+              projectName: "exact-app",
+              template,
+              provider,
+              authoring: "psl",
+              packageManager,
+            });
+            await writeCreateTemplateDependencies({ template, packageManager, projectDir });
+            await writePrismaDependencies(provider, packageManager, "psl", projectDir, {
+              template,
+            });
+            await writeYarnPeerDependencies({ template, packageManager, projectDir });
+
+            const lines: [string, string][] = [];
+            for await (const manifest of new Bun.Glob("**/package.json").scan(projectDir)) {
+              const packageJson = await readPackageJson(
+                path.join(projectDir, path.dirname(manifest)),
+              );
+              for (const dependencies of [packageJson.dependencies, packageJson.devDependencies]) {
+                lines.push(
+                  ...Object.entries(dependencies ?? {}).filter(([name]) => isPrismaSet(name)),
+                );
+              }
+            }
+            const names = lines.map(([name]) => name);
+            expect(names).toContain("prisma");
+            expect(names).toContain("@prisma/composer");
+            expect(names).toContain(getDbPackages(provider));
+            for (const [name, version] of lines) {
+              expect(`${name}@${version}`).toMatch(/@\d+\.\d+\.\d+(-[\w.-]+)?$/);
+            }
+          } finally {
+            await rm(projectDir, { recursive: true, force: true });
+          }
+        }
+      }
+    }
+  });
+
   test("renders Composer into every supported combination", async () => {
     for (const template of createTemplates) {
       for (const provider of databaseProviders) {
@@ -635,13 +701,7 @@ describe("generated templates", () => {
                 expect(moduleSource).toContain(
                   'name === "production" ? "production" : "@contract"',
                 );
-                if (authoring === "psl") {
-                  expect(prismaConfig).toContain(
-                    "requiredCapabilities: [...postgres17, ...postgresDriver]",
-                  );
-                } else {
-                  expect(prismaConfig).not.toContain("requiredCapabilities");
-                }
+                expect(prismaConfig).not.toContain("requiredCapabilities");
                 expect(dbPackageJson.dependencies?.pg).toBe(dependencyVersionMap.pg);
               } else {
                 expect(moduleSource).toContain('import { appRoot } from "@prisma/composer";');
@@ -828,7 +888,7 @@ describe("generated templates", () => {
                 expect(moduleSource).toContain("postgres({");
                 expect(moduleSource).toContain('config: "./prisma.config.ts"');
                 expect(prismaConfig).toContain("connection: process.env.DATABASE_URL!");
-                expect(seedSource).toContain("conflictOn: { email: user.email }");
+                expect(seedSource).toContain('conflictOn: ["email"]');
                 const composerSource = await readFile(
                   path.join(projectDir, prismaSourceRelative, "composer.ts"),
                   "utf8",
@@ -900,12 +960,11 @@ describe("generated templates", () => {
                     ...frameworkBuildAllowances,
                     "  workerd: true",
                     "minimumReleaseAgeExclude:",
+                    '  - "prisma"',
                     '  - "@prisma/*"',
                     "overrides:",
-                    ...effectPackages.map((name) =>
-                      name === "effect"
-                        ? `  effect: "${dependencyVersionMap.effect}"`
-                        : `  "${name}": "${dependencyVersionMap.effect}"`,
+                    ...effectPackages.map(
+                      (name) => `  "${name}": "${dependencyVersionMap.effect}"`,
                     ),
                     "",
                   ].join("\n"),

@@ -1,18 +1,14 @@
 import { Schema } from "effect";
 
 export const ComposerDeployCommandResultSchema = Schema.Struct({
-  summary: Schema.NullOr(
+  app: Schema.Struct({ name: Schema.String }),
+  nodes: Schema.Array(
     Schema.Struct({
-      app: Schema.String,
-      nodes: Schema.Array(
+      entities: Schema.Array(
         Schema.Struct({
-          entities: Schema.Array(
-            Schema.Struct({
-              kind: Schema.String,
-              id: Schema.String,
-              url: Schema.optionalKey(Schema.String),
-            }),
-          ),
+          kind: Schema.String,
+          id: Schema.String,
+          url: Schema.optionalKey(Schema.String),
         }),
       ),
     }),
@@ -20,16 +16,17 @@ export const ComposerDeployCommandResultSchema = Schema.Struct({
 });
 export type ComposerDeployCommandResult = typeof ComposerDeployCommandResultSchema.Type;
 
-export function parseComposerDeployResult(
-  result: ComposerDeployCommandResult,
-): { appName: string; appUrl?: string; serviceId?: string } | undefined {
-  if (!result.summary) return;
-  const computeService = result.summary.nodes
+export function parseComposerDeployResult(result: ComposerDeployCommandResult): {
+  appName: string;
+  appUrl?: string;
+  serviceId?: string;
+} {
+  const computeService = result.nodes
     .flatMap((node) => node.entities)
     .find((entity) => entity.kind === "compute-service");
   return {
-    appName: result.summary.app,
-    ...(computeService?.id ? { serviceId: computeService.id } : {}),
+    appName: result.app.name,
+    ...(computeService ? { serviceId: computeService.id } : {}),
     ...(computeService?.url ? { appUrl: computeService.url.replace(/\/$/, "") } : {}),
   };
 }
