@@ -80,6 +80,7 @@ export const PrismaSetupOptionsSchema = Schema.Struct({
   workspace: OptionalNonEmptyTrimmedString,
   region: Schema.optionalKey(ProjectRegionSchema),
   skills: OptionalNonEmptyTrimmedString,
+  skipInstall: OptionalBoolean,
 });
 
 export const PrismaSetupCommandInputSchema = Schema.Struct({

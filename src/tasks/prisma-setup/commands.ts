@@ -17,6 +17,7 @@ import { CommandExecutionError } from "../../services/command-runner";
 import {
   getLocalPackageBinaryArgs,
   getLocalPackageBinaryCommand,
+  getPackageExecutionArgs,
 } from "../../utils/package-manager";
 import { redactSecrets } from "../../utils/errors";
 import {
@@ -36,6 +37,14 @@ const getContractPath = (authoring: AuthoringStyle, template: CreateTemplate) =>
 const getInitTarget = (provider: DatabaseProvider) =>
   provider === "mongo" ? ("mongodb" as const) : ("postgres" as const);
 
+export const getExistingPrismaInitArgs = (input: PrismaSetupCommandInput): string[] => [
+  "orm",
+  "init",
+  ...(input.provider ? ["--target", getInitTarget(input.provider)] : []),
+  ...(input.authoring ? ["--authoring", input.authoring] : []),
+  ...(input.skipInstall === true ? ["--skip-install"] : []),
+];
+
 export const runExistingPrismaInit = Effect.fn("PrismaSetup.initExisting")(function* (
   context: ExistingAppContext,
   input: PrismaSetupCommandInput,
@@ -46,12 +55,7 @@ export const runExistingPrismaInit = Effect.fn("PrismaSetup.initExisting")(funct
     packageManager: context.packageManager,
     projectDir: context.targetDirectory,
     cliPackage: PRISMA_PLATFORM_CLI_PACKAGE,
-    args: [
-      "orm",
-      "init",
-      ...(input.provider ? ["--target", getInitTarget(input.provider)] : []),
-      ...(input.authoring ? ["--authoring", input.authoring] : []),
-    ],
+    args: getExistingPrismaInitArgs(input),
     interactive: true,
   }).pipe(
     Effect.mapError((error) =>
@@ -67,7 +71,11 @@ export const runPrismaCli = Effect.fn("PrismaSetup.runCli")(function* (
   projectDir: string,
   args: string[],
 ) {
-  const invocation = getLocalPackageBinaryArgs(context.packageManager, "prisma", args);
+  // Nothing is installed on the scaffold-only path, so the CLI is fetched on demand.
+  const cliPackage = context.skipInstall ? PRISMA_PLATFORM_CLI_PACKAGE : undefined;
+  const invocation = cliPackage
+    ? getPackageExecutionArgs(context.packageManager, [cliPackage, ...args])
+    : getLocalPackageBinaryArgs(context.packageManager, "prisma", args);
   yield* Effect.sync(() => {
     if (context.verbose) {
       log.step([invocation.command, ...invocation.args].join(" "), { output: context.output });
@@ -77,6 +85,7 @@ export const runPrismaCli = Effect.fn("PrismaSetup.runCli")(function* (
     packageManager: context.packageManager,
     projectDir,
     args,
+    ...(cliPackage ? { cliPackage } : {}),
     env: { ...process.env, CI: "1" },
     ...(context.verbose
       ? {
