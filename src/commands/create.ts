@@ -184,6 +184,17 @@ const createProjectEffect = Effect.fn("Create.project")(function* (
       message: "--verbose cannot be used with --json because JSON mode is output-only.",
     });
   }
+  if (input.skipInstall === true && input.deploy === true) {
+    const message =
+      "--skip-install cannot be combined with --deploy: deploying builds the app, which needs its dependencies installed. Drop --deploy, or install first and deploy without --skip-install.";
+    yield* Effect.sync(() => cancel(message, { output }));
+    return yield* new CreateFailure({
+      stage: "validate_input",
+      reason: "invalid_input",
+      message,
+      errorReported: true,
+    });
+  }
   if (runsOnNode() && !supportsPrisma()) {
     const message = getUnsupportedNodeMessage();
     yield* Effect.sync(() => cancel(message, { output }));

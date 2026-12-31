@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { collectPrismaSetupContext } from "../src/tasks/setup-prisma";
 import { buildNextSteps } from "../src/tasks/prisma-setup/presentation";
+import { getExistingPrismaInitArgs } from "../src/tasks/prisma-setup/commands";
 
 async function withTempProject<T>(run: (projectDir: string) => Promise<T>): Promise<T> {
   const projectDir = await mkdtemp(path.join(tmpdir(), "create-prisma-skip-install-"));
@@ -68,6 +69,18 @@ describe("--skip-install", () => {
         ),
       ).rejects.toMatchObject({ stage: "collect_context", reason: "invalid_input" });
     });
+  });
+
+  test("adds --skip-install to the existing-app init command", () => {
+    expect(
+      getExistingPrismaInitArgs({ json: true, skipInstall: true, provider: "postgresql" }),
+    ).toEqual(["orm", "init", "--target", "postgres", "--skip-install"]);
+    expect(getExistingPrismaInitArgs({ json: true, provider: "postgresql" })).toEqual([
+      "orm",
+      "init",
+      "--target",
+      "postgres",
+    ]);
   });
 
   test("never deploys a scaffold-only run", async () => {

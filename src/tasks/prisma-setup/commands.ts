@@ -37,6 +37,14 @@ const getContractPath = (authoring: AuthoringStyle, template: CreateTemplate) =>
 const getInitTarget = (provider: DatabaseProvider) =>
   provider === "mongo" ? ("mongodb" as const) : ("postgres" as const);
 
+export const getExistingPrismaInitArgs = (input: PrismaSetupCommandInput): string[] => [
+  "orm",
+  "init",
+  ...(input.provider ? ["--target", getInitTarget(input.provider)] : []),
+  ...(input.authoring ? ["--authoring", input.authoring] : []),
+  ...(input.skipInstall === true ? ["--skip-install"] : []),
+];
+
 export const runExistingPrismaInit = Effect.fn("PrismaSetup.initExisting")(function* (
   context: ExistingAppContext,
   input: PrismaSetupCommandInput,
@@ -47,12 +55,7 @@ export const runExistingPrismaInit = Effect.fn("PrismaSetup.initExisting")(funct
     packageManager: context.packageManager,
     projectDir: context.targetDirectory,
     cliPackage: PRISMA_PLATFORM_CLI_PACKAGE,
-    args: [
-      "orm",
-      "init",
-      ...(input.provider ? ["--target", getInitTarget(input.provider)] : []),
-      ...(input.authoring ? ["--authoring", input.authoring] : []),
-    ],
+    args: getExistingPrismaInitArgs(input),
     interactive: true,
   }).pipe(
     Effect.mapError((error) =>
